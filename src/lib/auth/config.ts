@@ -1,0 +1,41 @@
+export type AuthMode = "local" | "supabase";
+
+export function getAuthMode(): AuthMode {
+  const url = process.env.NEXT_PUBLIC_SUPABASE_URL?.trim();
+  const anon = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY?.trim();
+  if (url && anon) return "supabase";
+  return "local";
+}
+
+export function getAuthSecret(): string {
+  const secret = process.env.AUTH_SECRET?.trim();
+  if (!secret || secret.length < 32) {
+    // Dev fallback so local Phase 1 boots; rotate in real deploys.
+    return "bidora-local-dev-secret-change-me-32c";
+  }
+  return secret;
+}
+
+export function supabaseConfigured(): boolean {
+  return getAuthMode() === "supabase";
+}
+
+export function stripeConfigured(): boolean {
+  return Boolean(
+    process.env.STRIPE_SECRET_KEY?.trim() &&
+      process.env.NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY?.trim(),
+  );
+}
+
+export function samGovConfigured(): boolean {
+  return Boolean(process.env.SAM_GOV_API_KEY?.trim());
+}
+
+export function integrationStatus() {
+  return {
+    authMode: getAuthMode(),
+    supabase: supabaseConfigured(),
+    stripe: stripeConfigured(),
+    samGov: samGovConfigured(),
+  };
+}

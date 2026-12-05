@@ -1,0 +1,80 @@
+@import "tailwindcss";
+
+:root {
+  --forest: #102f29;
+  --mint: #9ce6b8;
+  --cloud: #f5f7f6;
+  --charcoal: #182220;
+
+  --background: var(--cloud);
+  --foreground: var(--charcoal);
+
+  --radius: 0.625rem;
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-forest: var(--forest);
+  --color-mint: var(--mint);
+  --color-cloud: var(--cloud);
+  --color-charcoal: var(--charcoal);
+  --font-sans: var(--font-sans);
+  --font-display: var(--font-display);
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  min-height: 100%;
+}
+
+body {
+  background:
+    radial-gradient(1200px 600px at 10% -10%, rgba(156, 230, 184, 0.35), transparent 55%),
+    radial-gradient(900px 500px at 100% 0%, rgba(16, 47, 41, 0.12), transparent 50%),
+    linear-gradient(180deg, #eef3f1 0%, var(--cloud) 40%, #e8efec 100%);
+  color: var(--charcoal);
+  font-family: var(--font-sans), ui-sans-serif, system-ui, sans-serif;
+}
+
+::selection {
+  background: color-mix(in srgb, var(--mint) 55%, white);
+  color: var(--forest);
+}
+
+@keyframes fade-up {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes soft-pulse {
+  0%,
+  100% {
+    opacity: 0.55;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+.animate-fade-up {
+  animation: fade-up 0.55s ease-out both;
+}
+
+.animate-fade-up-delay {
+  animation: fade-up 0.65s ease-out 0.12s both;
+}
+
+.animate-soft-pulse {
+  animation: soft-pulse 2.8s ease-in-out infinite;
+}

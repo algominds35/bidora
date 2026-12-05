@@ -1,0 +1,65 @@
+export const BRAND = {
+  name: "Bidora",
+  tagline: "Win more. Bid smarter.",
+  colors: {
+    forest: "#102F29",
+    mint: "#9CE6B8",
+    cloud: "#F5F7F6",
+    charcoal: "#182220",
+  },
+} as const;
+
+export const ROLES = [
+  "owner",
+  "admin",
+  "bd_lead",
+  "contributor",
+  "viewer",
+] as const;
+
+export type Role = (typeof ROLES)[number];
+
+export const ROLE_LABELS: Record<Role, string> = {
+  owner: "Owner",
+  admin: "Admin",
+  bd_lead: "BD Lead",
+  contributor: "Contributor",
+  viewer: "Viewer",
+};
+
+export const OPPORTUNITY_STAGES = [
+  "new",
+  "triage",
+  "go",
+  "no_go",
+  "pursuit",
+  "submitted",
+  "won",
+  "lost",
+] as const;
+
+export type OpportunityStage = (typeof OPPORTUNITY_STAGES)[number];
+
+export const STAGE_LABELS: Record<OpportunityStage, string> = {
+  new: "New",
+  triage: "Triage",
+  go: "Go",
+  no_go: "No-Go",
+  pursuit: "Pursuit",
+  submitted: "Submitted",
+  won: "Won",
+  lost: "Lost",
+};
+
+/** Nav for authenticated shell — mirrors PRODUCT_SPEC modules */
+export const APP_NAV = [
+  { href: "/overview", label: "Overview", icon: "LayoutDashboard" },
+  { href: "/opportunities", label: "Opportunities", icon: "Search" },
+  { href: "/projects", label: "Projects", icon: "FolderKanban" },
+  { href: "/people", label: "People", icon: "Users" },
+  { href: "/packages", label: "Packages", icon: "FileStack" },
+  { href: "/settings", label: "Settings", icon: "Settings" },
+] as const;
+
+export const DEMO_ORG_SLUG = "northridge-demo";
+export const SESSION_COOKIE = "bidora_session";

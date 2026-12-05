@@ -1,0 +1,36 @@
+import { redirect } from "next/navigation";
+import { getSession } from "@/lib/auth/session";
+import { AppSidebar } from "@/components/shell/sidebar";
+import { Topbar } from "@/components/shell/topbar";
+import { ConnectionBanner } from "@/components/shell/connection-banner";
+
+export default async function AppLayout({
+  children,
+}: {
+  children: React.ReactNode;
+}) {
+  const session = await getSession();
+  if (!session) redirect("/login");
+
+  // Onboarding route renders without full shell chrome for focus
+  // but still needs auth — handled per-page when orgId empty.
+
+  if (!session.orgId) {
+    return <>{children}</>;
+  }
+
+  return (
+    <div className="flex h-screen overflow-hidden">
+      <AppSidebar
+        orgName={session.orgName}
+        isDemo={session.isDemo}
+        role={session.role}
+      />
+      <div className="flex min-w-0 flex-1 flex-col">
+        <ConnectionBanner />
+        <Topbar session={session} />
+        <main className="flex-1 overflow-y-auto p-6">{children}</main>
+      </div>
+    </div>
+  );
+}

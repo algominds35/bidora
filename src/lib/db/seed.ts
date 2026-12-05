@@ -1,0 +1,341 @@
+import { hashSync } from "bcryptjs";
+import { eq } from "drizzle-orm";
+import { nanoid } from "nanoid";
+import { DEMO_ORG_SLUG } from "../constants";
+import { db } from "./index";
+import {
+  applications,
+  employees,
+  opportunities,
+  opportunitySources,
+  orgMembers,
+  orgOffices,
+  orgs,
+  projects,
+  subscriptions,
+  users,
+  auditLogs,
+} from "./schema";
+
+/** Isolated demo workspace — synthetic Northridge Collaborative A/E firm */
+
+async function seed() {
+  // Ensure sources exist
+  const sources = [
+    { id: "sam_gov", name: "SAM.gov", baseUrl: "https://sam.gov" },
+    { id: "manual", name: "Manual / Invited", baseUrl: null },
+  ];
+  for (const s of sources) {
+    const existing = db
+      .select()
+      .from(opportunitySources)
+      .where(eq(opportunitySources.id, s.id))
+      .get();
+    if (!existing) {
+      db.insert(opportunitySources).values(s).run();
+    }
+  }
+
+  let demoOrg = db
+    .select()
+    .from(orgs)
+    .where(eq(orgs.slug, DEMO_ORG_SLUG))
+    .get();
+
+  if (!demoOrg) {
+    const orgId = nanoid();
+    db.insert(orgs)
+      .values({
+        id: orgId,
+        name: "Northridge Collaborative",
+        slug: DEMO_ORG_SLUG,
+        brandDisplayName: "Northridge Collaborative",
+        uei: "DEMO123UEI456",
+        cageCode: "1DEMO",
+        primaryNaics: JSON.stringify(["541310", "541330"]),
+        certifications: JSON.stringify({ dbe: false, wbe: false, sdvosb: false }),
+        disciplines: JSON.stringify([
+          "architecture",
+          "civil",
+          "structural",
+          "mep",
+        ]),
+        planStatus: "trialing",
+        onboardingCompletedAt: new Date().toISOString(),
+        isDemo: true,
+      })
+      .run();
+
+    demoOrg = db.select().from(orgs).where(eq(orgs.id, orgId)).get()!;
+
+    const hqId = nanoid();
+    db.insert(orgOffices)
+      .values({
+        id: hqId,
+        orgId,
+        name: "Denver HQ",
+        city: "Denver",
+        state: "CO",
+        country: "US",
+        isHq: true,
+      })
+      .run();
+
+    db.insert(orgOffices)
+      .values({
+        id: nanoid(),
+        orgId,
+        name: "Austin Studio",
+        city: "Austin",
+        state: "TX",
+        country: "US",
+        isHq: false,
+      })
+      .run();
+
+    const demoUserId = nanoid();
+    db.insert(users)
+      .values({
+        id: demoUserId,
+        email: "demo@bidora.local",
+        fullName: "Alex Rivera",
+        passwordHash: hashSync("demo-password-123", 10),
+        authProvider: "local",
+      })
+      .run();
+
+    const memberId = nanoid();
+    db.insert(orgMembers)
+      .values({
+        id: memberId,
+        orgId,
+        userId: demoUserId,
+        role: "owner",
+        officeId: hqId,
+        status: "active",
+      })
+      .run();
+
+    db.insert(subscriptions)
+      .values({
+        orgId,
+        status: "trialing",
+        seatQuantity: 25,
+        currentPeriodEnd: new Date(
+          Date.now() + 14 * 24 * 60 * 60 * 1000,
+        ).toISOString(),
+      })
+      .run();
+
+    const projectRows = [
+      {
+        name: "Mountain View VA Outpatient Clinic Expansion",
+        ownerClient: "Dept. of Veterans Affairs",
+        locationCity: "Aurora",
+        locationState: "CO",
+        completionYear: 2023,
+        constructionCost: 48_000_000,
+        firmFee: 3_200_000,
+        firmRole: "prime",
+        typology: "healthcare",
+        disciplines: ["architecture", "mep"],
+        scopeSummary:
+          "40,000 SF outpatient clinic expansion including exam suites and pharmacy.",
+        completenessScore: 82,
+      },
+      {
+        name: "Front Range Community College STEM Building",
+        ownerClient: "Colorado Community College System",
+        locationCity: "Westminster",
+        locationState: "CO",
+        completionYear: 2022,
+        constructionCost: 62_000_000,
+        firmFee: 4_100_000,
+        firmRole: "prime",
+        typology: "education",
+        disciplines: ["architecture", "structural", "civil"],
+        scopeSummary:
+          "New STEM academic building with labs, collaborative learning, and plaza.",
+        completenessScore: 74,
+      },
+      {
+        name: "City of Boulder Civic Campus Renovation",
+        ownerClient: "City of Boulder",
+        locationCity: "Boulder",
+        locationState: "CO",
+        completionYear: 2021,
+        constructionCost: 28_500_000,
+        firmFee: 1_850_000,
+        firmRole: "prime",
+        typology: "civic",
+        disciplines: ["architecture", "civil"],
+        scopeSummary: "Phased renovation of civic campus with accessibility upgrades.",
+        completenessScore: 68,
+      },
+    ];
+
+    for (const p of projectRows) {
+      db.insert(projects)
+        .values({
+          id: nanoid(),
+          orgId,
+          name: p.name,
+          ownerClient: p.ownerClient,
+          locationCity: p.locationCity,
+          locationState: p.locationState,
+          completionYear: p.completionYear,
+          constructionCost: p.constructionCost,
+          firmFee: p.firmFee,
+          firmRole: p.firmRole,
+          typology: p.typology,
+          disciplines: JSON.stringify(p.disciplines),
+          scopeSummary: p.scopeSummary,
+          relevanceTags: JSON.stringify([p.typology, "federal-adjacent"]),
+          completenessScore: p.completenessScore,
+        })
+        .run();
+    }
+
+    const people = [
+      {
+        fullName: "Jordan Blake",
+        title: "Principal Architect",
+        yearsExperience: 22,
+        yearsWithFirm: 11,
+        disciplines: ["architecture"],
+      },
+      {
+        fullName: "Sam Okonkwo",
+        title: "Structural Engineering Lead",
+        yearsExperience: 18,
+        yearsWithFirm: 7,
+        disciplines: ["structural"],
+      },
+      {
+        fullName: "Casey Nguyen",
+        title: "Proposal Manager",
+        yearsExperience: 12,
+        yearsWithFirm: 5,
+        disciplines: ["architecture"],
+      },
+    ];
+
+    for (const person of people) {
+      db.insert(employees)
+        .values({
+          id: nanoid(),
+          orgId,
+          fullName: person.fullName,
+          title: person.title,
+          officeId: hqId,
+          yearsExperience: person.yearsExperience,
+          yearsWithFirm: person.yearsWithFirm,
+          disciplines: JSON.stringify(person.disciplines),
+          licenses: JSON.stringify([{ state: "CO", type: "PE/RA" }]),
+          resumeSummary: `${person.title} with ${person.yearsExperience} years of experience.`,
+          isActive: true,
+        })
+        .run();
+    }
+
+    const oppDefs = [
+      {
+        externalId: "DEMO-SAM-001",
+        title: "A/E Services — Regional Medical Center Modernization",
+        agency: "Dept. of Veterans Affairs",
+        location: "Denver, CO",
+        stage: "triage",
+        fitScore: 86,
+        setAside: "Unrestricted",
+        summary:
+          "Indefinite-delivery A/E services for medical facility modernization. SF 330 Part I required.",
+        dueAt: new Date(Date.now() + 21 * 24 * 60 * 60 * 1000).toISOString(),
+      },
+      {
+        externalId: "DEMO-SAM-002",
+        title: "Qualifications-Based Selection — Federal Courthouse Annex",
+        agency: "GSA Public Buildings Service",
+        location: "Salt Lake City, UT",
+        stage: "new",
+        fitScore: 71,
+        setAside: "Total Small Business",
+        summary:
+          "Brooks Act QBS for annex programming and design. Past performance within 10 years preferred.",
+        dueAt: new Date(Date.now() + 35 * 24 * 60 * 60 * 1000).toISOString(),
+      },
+      {
+        externalId: "DEMO-MANUAL-001",
+        title: "Invited RFP — Municipal Transit Hub Design",
+        agency: "City & County of Denver",
+        location: "Denver, CO",
+        stage: "go",
+        fitScore: 79,
+        setAside: null,
+        summary: "Invited qualifications package for transit-oriented civic hub.",
+        dueAt: new Date(Date.now() + 12 * 24 * 60 * 60 * 1000).toISOString(),
+        sourceId: "manual",
+      },
+    ];
+
+    for (const o of oppDefs) {
+      const oppId = nanoid();
+      db.insert(opportunities)
+        .values({
+          id: oppId,
+          orgId,
+          sourceId: o.sourceId ?? "sam_gov",
+          externalId: o.externalId,
+          title: o.title,
+          agency: o.agency,
+          location: o.location,
+          postedAt: new Date(Date.now() - 5 * 24 * 60 * 60 * 1000).toISOString(),
+          dueAt: o.dueAt,
+          naics: JSON.stringify(["541310"]),
+          setAside: o.setAside,
+          estimatedValue: 2_500_000,
+          summary: o.summary,
+          stage: o.stage,
+          ownerMemberId: memberId,
+          fitScore: o.fitScore,
+        })
+        .run();
+
+      if (o.stage === "go") {
+        db.insert(applications)
+          .values({
+            id: nanoid(),
+            orgId,
+            opportunityId: oppId,
+            title: `SF 330 — ${o.title.slice(0, 48)}`,
+            status: "draft",
+            formType: "sf330",
+            dueAt: o.dueAt,
+            createdBy: demoUserId,
+          })
+          .run();
+      }
+    }
+
+    db.insert(auditLogs)
+      .values({
+        id: nanoid(),
+        orgId,
+        actorUserId: demoUserId,
+        action: "demo.seed",
+        entityType: "org",
+        entityId: orgId,
+        meta: JSON.stringify({ note: "Synthetic demo workspace seeded" }),
+      })
+      .run();
+
+    console.log("Seeded demo org Northridge Collaborative");
+    console.log("  Login: demo@bidora.local / demo-password-123");
+  } else {
+    console.log("Demo org already present — skipping seed");
+  }
+}
+
+seed().catch((err) => {
+  console.error(err);
+  process.exit(1);
+});
