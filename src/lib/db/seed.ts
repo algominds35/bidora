@@ -1,7 +1,7 @@
 import { hashSync } from "bcryptjs";
 import { and, eq } from "drizzle-orm";
 import { nanoid } from "nanoid";
-import { DEMO_ORG_SLUG } from "../constants";
+import { DEMO_ORG_SLUG, OPPORTUNITY_STAGES, STAGE_LABELS } from "../constants";
 import { db } from "./index";
 import {
   applications,
@@ -20,11 +20,16 @@ import {
   users,
   auditLogs,
   applicationPartners,
+  pipelineStages,
+  opportunityTasks,
+  opportunityComments,
+  onboardingProgress,
 } from "./schema";
 import { scoreProjectCompleteness } from "../library/completeness";
 import { populateApplicationFromLibrary } from "../applications/populate";
 import { persistComplianceChecks } from "../applications/compliance";
 import { DEFAULT_CHECKLIST } from "../applications/sf330";
+import { syncAmendmentNotifications } from "../notifications/service";
 
 /** Isolated demo workspace — synthetic Northridge Collaborative A/E firm */
 
@@ -458,6 +463,7 @@ async function seed() {
 
   enrichPhase3Demo(demoOrg.id);
   enrichPhase4Demo(demoOrg.id);
+  enrichPhase5Demo(demoOrg.id);
 }
 
 function enrichPhase3Demo(orgId: string) {
@@ -835,6 +841,124 @@ function enrichPhase4Demo(orgId: string) {
   }
 
   console.log("Phase 4 demo enrichment applied (SF 330 application workspace)");
+}
+
+function enrichPhase5Demo(orgId: string) {
+  // Pipeline stage defs
+  const existingStages = db
+    .select()
+    .from(pipelineStages)
+    .where(eq(pipelineStages.orgId, orgId))
+    .all();
+  if (existingStages.length === 0) {
+    OPPORTUNITY_STAGES.forEach((key, i) => {
+      db.insert(pipelineStages)
+        .values({
+          id: nanoid(),
+          orgId,
+          stageKey: key,
+          label: STAGE_LABELS[key],
+          sortOrder: i,
+          isActive: true,
+        })
+        .run();
+    });
+  }
+
+  const member = db
+    .select()
+    .from(orgMembers)
+    .where(eq(orgMembers.orgId, orgId))
+    .get();
+  const userId = member?.userId || "demo";
+
+  const goOpp = db
+    .select()
+    .from(opportunities)
+    .where(and(eq(opportunities.orgId, orgId), eq(opportunities.stage, "go")))
+    .get();
+
+  if (goOpp && member) {
+    db.update(opportunities)
+      .set({ ownerMemberId: member.id, updatedAt: new Date().toISOString() })
+      .where(eq(opportunities.id, goOpp.id))
+      .run();
+
+    const tasks = db
+      .select()
+      .from(opportunityTasks)
+      .where(eq(opportunityTasks.opportunityId, goOpp.id))
+      .all();
+    if (tasks.length === 0) {
+      db.insert(opportunityTasks)
+        .values({
+          id: nanoid(),
+          orgId,
+          opportunityId: goOpp.id,
+          title: "Confirm Section F project selection",
+          status: "open",
+          assigneeMemberId: member.id,
+          createdBy: userId,
+        })
+        .run();
+      db.insert(opportunityComments)
+        .values({
+          id: nanoid(),
+          orgId,
+          opportunityId: goOpp.id,
+          authorUserId: userId,
+          body: "[SYNTHETIC DEMO] Kickoff comment — coordinate SF 330 draft in Packages.",
+        })
+        .run();
+    }
+  }
+
+  // Onboarding progress complete for demo
+  const progress = db
+    .select()
+    .from(onboardingProgress)
+    .where(eq(onboardingProgress.orgId, orgId))
+    .get();
+  if (!progress) {
+    db.insert(onboardingProgress)
+      .values({
+        orgId,
+        stepOrg: true,
+        stepFirm: true,
+        stepSearchProfile: true,
+        stepImport: true,
+        stepGaps: true,
+        stepOpportunities: true,
+        completedAt: new Date().toISOString(),
+      })
+      .run();
+  }
+
+  syncAmendmentNotifications(orgId);
+
+  // Subscription plan key
+  const sub = db
+    .select()
+    .from(subscriptions)
+    .where(eq(subscriptions.orgId, orgId))
+    .get();
+  if (sub) {
+    db.update(subscriptions)
+      .set({ planKey: sub.planKey || "pro" })
+      .where(eq(subscriptions.orgId, orgId))
+      .run();
+  } else {
+    db.insert(subscriptions)
+      .values({
+        orgId,
+        planKey: "pro",
+        seatQuantity: 15,
+        status: "trialing",
+      })
+      .run();
+  }
+
+  console.log("Phase 5 demo enrichment applied (collab / notifications / billing)");
 }
 
 seed().catch((err) => {

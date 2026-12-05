@@ -582,7 +582,142 @@ export const subscriptions = sqliteTable("subscriptions", {
     .references(() => orgs.id, { onDelete: "cascade" }),
   stripeSubscriptionId: text("stripe_subscription_id"),
   priceId: text("price_id"),
+  planKey: text("plan_key").default("starter"), // starter | pro | enterprise
   seatQuantity: integer("seat_quantity").notNull().default(5),
   status: text("status").notNull().default("trialing"),
   currentPeriodEnd: text("current_period_end"),
+});
+
+/** Customizable pipeline stage labels/order per org (keys stay stable). */
+export const pipelineStages = sqliteTable(
+  "pipeline_stages",
+  {
+    id: text("id").primaryKey(),
+    orgId: text("org_id")
+      .notNull()
+      .references(() => orgs.id, { onDelete: "cascade" }),
+    stageKey: text("stage_key").notNull(),
+    label: text("label").notNull(),
+    sortOrder: integer("sort_order").notNull().default(0),
+    isActive: integer("is_active", { mode: "boolean" }).notNull().default(true),
+  },
+  (t) => [uniqueIndex("pipeline_stages_org_key").on(t.orgId, t.stageKey)],
+);
+
+export const opportunityTasks = sqliteTable("opportunity_tasks", {
+  id: text("id").primaryKey(),
+  orgId: text("org_id")
+    .notNull()
+    .references(() => orgs.id, { onDelete: "cascade" }),
+  opportunityId: text("opportunity_id")
+    .notNull()
+    .references(() => opportunities.id, { onDelete: "cascade" }),
+  title: text("title").notNull(),
+  status: text("status").notNull().default("open"), // open | done | cancelled
+  assigneeMemberId: text("assignee_member_id"),
+  dueAt: text("due_at"),
+  createdBy: text("created_by").notNull(),
+  createdAt: text("created_at")
+    .notNull()
+    .default(sql`(datetime('now'))`),
+  completedAt: text("completed_at"),
+});
+
+export const opportunityComments = sqliteTable("opportunity_comments", {
+  id: text("id").primaryKey(),
+  orgId: text("org_id")
+    .notNull()
+    .references(() => orgs.id, { onDelete: "cascade" }),
+  opportunityId: text("opportunity_id")
+    .notNull()
+    .references(() => opportunities.id, { onDelete: "cascade" }),
+  authorUserId: text("author_user_id").notNull(),
+  body: text("body").notNull(),
+  createdAt: text("created_at")
+    .notNull()
+    .default(sql`(datetime('now'))`),
+});
+
+export const notifications = sqliteTable("notifications", {
+  id: text("id").primaryKey(),
+  orgId: text("org_id")
+    .notNull()
+    .references(() => orgs.id, { onDelete: "cascade" }),
+  userId: text("user_id").notNull(),
+  kind: text("kind").notNull(), // amendment | assignment | task | invite | system | assistant
+  title: text("title").notNull(),
+  body: text("body"),
+  href: text("href"),
+  opportunityId: text("opportunity_id"),
+  readAt: text("read_at"),
+  createdAt: text("created_at")
+    .notNull()
+    .default(sql`(datetime('now'))`),
+});
+
+export const assistantThreads = sqliteTable("assistant_threads", {
+  id: text("id").primaryKey(),
+  orgId: text("org_id")
+    .notNull()
+    .references(() => orgs.id, { onDelete: "cascade" }),
+  opportunityId: text("opportunity_id").references(() => opportunities.id, {
+    onDelete: "cascade",
+  }),
+  createdBy: text("created_by").notNull(),
+  title: text("title"),
+  createdAt: text("created_at")
+    .notNull()
+    .default(sql`(datetime('now'))`),
+});
+
+export const assistantMessages = sqliteTable("assistant_messages", {
+  id: text("id").primaryKey(),
+  threadId: text("thread_id")
+    .notNull()
+    .references(() => assistantThreads.id, { onDelete: "cascade" }),
+  orgId: text("org_id")
+    .notNull()
+    .references(() => orgs.id, { onDelete: "cascade" }),
+  role: text("role").notNull(), // user | assistant | system
+  content: text("content").notNull(),
+  citations: text("citations"), // JSON spans — never auto-modifies verified library
+  model: text("model"),
+  createdAt: text("created_at")
+    .notNull()
+    .default(sql`(datetime('now'))`),
+});
+
+export const onboardingProgress = sqliteTable("onboarding_progress", {
+  orgId: text("org_id")
+    .primaryKey()
+    .references(() => orgs.id, { onDelete: "cascade" }),
+  stepOrg: integer("step_org", { mode: "boolean" }).notNull().default(false),
+  stepFirm: integer("step_firm", { mode: "boolean" }).notNull().default(false),
+  stepSearchProfile: integer("step_search_profile", { mode: "boolean" })
+    .notNull()
+    .default(false),
+  stepImport: integer("step_import", { mode: "boolean" }).notNull().default(false),
+  stepGaps: integer("step_gaps", { mode: "boolean" }).notNull().default(false),
+  stepOpportunities: integer("step_opportunities", { mode: "boolean" })
+    .notNull()
+    .default(false),
+  completedAt: text("completed_at"),
+  updatedAt: text("updated_at")
+    .notNull()
+    .default(sql`(datetime('now'))`),
+});
+
+export const emailOutbox = sqliteTable("email_outbox", {
+  id: text("id").primaryKey(),
+  orgId: text("org_id").references(() => orgs.id, { onDelete: "cascade" }),
+  toEmail: text("to_email").notNull(),
+  subject: text("subject").notNull(),
+  body: text("body").notNull(),
+  status: text("status").notNull().default("queued"), // queued | sent | blocked | failed
+  provider: text("provider"), // resend | smtp | none
+  error: text("error"),
+  createdAt: text("created_at")
+    .notNull()
+    .default(sql`(datetime('now'))`),
+  sentAt: text("sent_at"),
 });

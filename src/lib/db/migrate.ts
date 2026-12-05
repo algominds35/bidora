@@ -421,11 +421,105 @@ CREATE TABLE IF NOT EXISTS subscriptions (
   org_id TEXT PRIMARY KEY REFERENCES orgs(id) ON DELETE CASCADE,
   stripe_subscription_id TEXT,
   price_id TEXT,
+  plan_key TEXT DEFAULT 'starter',
   seat_quantity INTEGER NOT NULL DEFAULT 5,
   status TEXT NOT NULL DEFAULT 'trialing',
   current_period_end TEXT
 );
-`;
+
+CREATE TABLE IF NOT EXISTS pipeline_stages (
+  id TEXT PRIMARY KEY,
+  org_id TEXT NOT NULL REFERENCES orgs(id) ON DELETE CASCADE,
+  stage_key TEXT NOT NULL,
+  label TEXT NOT NULL,
+  sort_order INTEGER NOT NULL DEFAULT 0,
+  is_active INTEGER NOT NULL DEFAULT 1
+);
+CREATE UNIQUE INDEX IF NOT EXISTS pipeline_stages_org_key
+  ON pipeline_stages(org_id, stage_key);
+
+CREATE TABLE IF NOT EXISTS opportunity_tasks (
+  id TEXT PRIMARY KEY,
+  org_id TEXT NOT NULL REFERENCES orgs(id) ON DELETE CASCADE,
+  opportunity_id TEXT NOT NULL REFERENCES opportunities(id) ON DELETE CASCADE,
+  title TEXT NOT NULL,
+  status TEXT NOT NULL DEFAULT 'open',
+  assignee_member_id TEXT,
+  due_at TEXT,
+  created_by TEXT NOT NULL,
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  completed_at TEXT
+);
+
+CREATE TABLE IF NOT EXISTS opportunity_comments (
+  id TEXT PRIMARY KEY,
+  org_id TEXT NOT NULL REFERENCES orgs(id) ON DELETE CASCADE,
+  opportunity_id TEXT NOT NULL REFERENCES opportunities(id) ON DELETE CASCADE,
+  author_user_id TEXT NOT NULL,
+  body TEXT NOT NULL,
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
+CREATE TABLE IF NOT EXISTS notifications (
+  id TEXT PRIMARY KEY,
+  org_id TEXT NOT NULL REFERENCES orgs(id) ON DELETE CASCADE,
+  user_id TEXT NOT NULL,
+  kind TEXT NOT NULL,
+  title TEXT NOT NULL,
+  body TEXT,
+  href TEXT,
+  opportunity_id TEXT,
+  read_at TEXT,
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE INDEX IF NOT EXISTS notifications_user_read
+  ON notifications(user_id, read_at);
+
+CREATE TABLE IF NOT EXISTS assistant_threads (
+  id TEXT PRIMARY KEY,
+  org_id TEXT NOT NULL REFERENCES orgs(id) ON DELETE CASCADE,
+  opportunity_id TEXT REFERENCES opportunities(id) ON DELETE CASCADE,
+  created_by TEXT NOT NULL,
+  title TEXT,
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
+CREATE TABLE IF NOT EXISTS assistant_messages (
+  id TEXT PRIMARY KEY,
+  thread_id TEXT NOT NULL REFERENCES assistant_threads(id) ON DELETE CASCADE,
+  org_id TEXT NOT NULL REFERENCES orgs(id) ON DELETE CASCADE,
+  role TEXT NOT NULL,
+  content TEXT NOT NULL,
+  citations TEXT,
+  model TEXT,
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
+CREATE TABLE IF NOT EXISTS onboarding_progress (
+  org_id TEXT PRIMARY KEY REFERENCES orgs(id) ON DELETE CASCADE,
+  step_org INTEGER NOT NULL DEFAULT 0,
+  step_firm INTEGER NOT NULL DEFAULT 0,
+  step_search_profile INTEGER NOT NULL DEFAULT 0,
+  step_import INTEGER NOT NULL DEFAULT 0,
+  step_gaps INTEGER NOT NULL DEFAULT 0,
+  step_opportunities INTEGER NOT NULL DEFAULT 0,
+  completed_at TEXT,
+  updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
+CREATE TABLE IF NOT EXISTS email_outbox (
+  id TEXT PRIMARY KEY,
+  org_id TEXT REFERENCES orgs(id) ON DELETE CASCADE,
+  to_email TEXT NOT NULL,
+  subject TEXT NOT NULL,
+  body TEXT NOT NULL,
+  status TEXT NOT NULL DEFAULT 'queued',
+  provider TEXT,
+  error TEXT,
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  sent_at TEXT
+);
+`
 
 function addColumnIfMissing(
   database: InstanceType<typeof Database>,
@@ -520,6 +614,11 @@ for (const [name, ddl] of applicationUpgrades) {
 }
 db.exec(
   `UPDATE applications SET updated_at = COALESCE(updated_at, created_at, datetime('now')) WHERE updated_at IS NULL`,
+);
+
+addColumnIfMissing(db, "subscriptions", "plan_key", "plan_key TEXT");
+db.exec(
+  `UPDATE subscriptions SET plan_key = COALESCE(plan_key, 'starter') WHERE plan_key IS NULL`,
 );
 
 db.close();

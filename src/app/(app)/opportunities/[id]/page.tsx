@@ -21,6 +21,16 @@ import { MatchPanel } from "@/components/library/match-panel";
 import { EligibilityPanel } from "@/components/library/eligibility-panel";
 import { createApplicationFromOpportunity } from "@/lib/applications/actions";
 import { Button } from "@/components/ui/button";
+import { CollabPanel } from "@/components/opportunities/collab-panel";
+import { db } from "@/lib/db";
+import {
+  auditLogs,
+  opportunityComments,
+  opportunityTasks,
+  orgMembers,
+  users,
+} from "@/lib/db/schema";
+import { and, desc, eq } from "drizzle-orm";
 
 async function DetailBody({
   id,
@@ -46,11 +56,65 @@ async function DetailBody({
     { key: "requirements", label: "Requirements" },
     { key: "matching", label: "Matching" },
     { key: "eligibility", label: "Go/No-Go" },
+    { key: "collab", label: "Collaborate" },
     { key: "events", label: "Updates" },
     { key: "jobs", label: "Jobs" },
   ] as const;
 
   const active = tabs.some((t) => t.key === tab) ? tab : "overview";
+
+  const members = db
+    .select({
+      id: orgMembers.id,
+      fullName: users.fullName,
+      email: users.email,
+      userId: users.id,
+    })
+    .from(orgMembers)
+    .innerJoin(users, eq(users.id, orgMembers.userId))
+    .where(eq(orgMembers.orgId, session.orgId))
+    .all();
+
+  const tasks = db
+    .select()
+    .from(opportunityTasks)
+    .where(
+      and(
+        eq(opportunityTasks.orgId, session.orgId),
+        eq(opportunityTasks.opportunityId, id),
+      ),
+    )
+    .all();
+
+  const commentRows = db
+    .select({
+      comment: opportunityComments,
+      authorName: users.fullName,
+    })
+    .from(opportunityComments)
+    .innerJoin(users, eq(users.id, opportunityComments.authorUserId))
+    .where(
+      and(
+        eq(opportunityComments.orgId, session.orgId),
+        eq(opportunityComments.opportunityId, id),
+      ),
+    )
+    .orderBy(desc(opportunityComments.createdAt))
+    .all();
+
+  const activityRows = db
+    .select({
+      log: auditLogs,
+      actorName: users.fullName,
+    })
+    .from(auditLogs)
+    .leftJoin(users, eq(users.id, auditLogs.actorUserId))
+    .where(
+      and(eq(auditLogs.orgId, session.orgId), eq(auditLogs.entityId, id)),
+    )
+    .orderBy(desc(auditLogs.createdAt))
+    .limit(30)
+    .all();
 
   return (
     <div className="space-y-6 animate-fade-up">
@@ -247,11 +311,49 @@ async function DetailBody({
         <EligibilityPanel orgId={session.orgId} opportunityId={id} />
       ) : null}
 
+      {active === "collab" ? (
+        <div className="space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <p className="text-sm text-[var(--charcoal)]/65">
+              Assignments, tasks, comments, and activity for this pursuit.
+            </p>
+            <Link
+              href={`/assistant?opportunityId=${id}`}
+              className="text-sm text-[var(--forest)] underline-offset-2 hover:underline"
+            >
+              Ask AI assistant about this solicitation →
+            </Link>
+          </div>
+          <CollabPanel
+            opportunityId={id}
+            members={members.map((m) => ({
+              id: m.id,
+              fullName: m.fullName,
+              email: m.email,
+            }))}
+            ownerMemberId={opp.ownerMemberId}
+            tasks={tasks}
+            comments={commentRows.map((c) => ({
+              id: c.comment.id,
+              body: c.comment.body,
+              authorName: c.authorName,
+              createdAt: c.comment.createdAt,
+            }))}
+            activity={activityRows.map((a) => ({
+              id: a.log.id,
+              action: a.log.action,
+              createdAt: a.log.createdAt,
+              actorName: a.actorName,
+            }))}
+          />
+        </div>
+      ) : null}
+
       {active === "events" ? (
         events.length === 0 ? (
           <EmptyState
             title="No procedure updates"
-            description="Amendments and deadline changes from ingest appear here."
+            description="Amendments and deadline changes from ingest appear here. Use Notifications → refresh amendment monitoring to fan out in-app alerts from stored events (no fake live portal sync)."
           />
         ) : (
           <ul className="space-y-3">

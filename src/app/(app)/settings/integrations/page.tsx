@@ -42,11 +42,18 @@ export default async function IntegrationsPage() {
       ok: status.samGov,
     },
     {
-      name: "AI extraction",
+      name: "AI extraction / assistant",
       detail: status.ai
-        ? "OPENAI_API_KEY or ANTHROPIC_API_KEY present (provider adapter scaffold)"
-        : "No AI key — document ingest uses heuristic extraction with citations",
+        ? "OPENAI_API_KEY or ANTHROPIC_API_KEY present"
+        : "No AI key — assistant uses retrieval answers with citations; ingest stays heuristic",
       ok: status.ai,
+    },
+    {
+      name: "Transactional email",
+      detail: status.email
+        ? "RESEND_API_KEY or SMTP credentials present"
+        : "Not connected — invites/outbox record blocked status (never fakes delivery)",
+      ok: status.email,
     },
     {
       name: "Database",

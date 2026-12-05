@@ -36,6 +36,13 @@ export function aiConfigured(): boolean {
   );
 }
 
+export function emailConfigured(): boolean {
+  return Boolean(
+    process.env.RESEND_API_KEY?.trim() ||
+      (process.env.SMTP_HOST?.trim() && process.env.SMTP_USER?.trim()),
+  );
+}
+
 export function integrationStatus() {
   return {
     authMode: getAuthMode(),
@@ -43,5 +50,6 @@ export function integrationStatus() {
     stripe: stripeConfigured(),
     samGov: samGovConfigured(),
     ai: aiConfigured(),
+    email: emailConfigured(),
   };
 }

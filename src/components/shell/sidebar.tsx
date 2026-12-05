@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
+  Bell,
   ChevronLeft,
   ChevronRight,
   FileStack,
@@ -11,6 +12,7 @@ import {
   LayoutDashboard,
   Search,
   Settings,
+  Sparkles,
   Users,
 } from "lucide-react";
 import { useState } from "react";
@@ -26,6 +28,8 @@ const ICONS = {
   Users,
   FileStack,
   Settings,
+  Sparkles,
+  Bell,
 } as const;
 
 export function AppSidebar({
