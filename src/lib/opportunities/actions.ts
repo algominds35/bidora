@@ -170,30 +170,62 @@ export async function syncSamGovSearch(
     ensureDemoReady();
     reconcileDbSession(session);
 
-    if (!samGovAdapter.configured()) {
-      return {
-        error:
-          "SAM_GOV_API_KEY is not configured. Live SAM.gov notices cannot be fetched. Demo/manual opportunities remain available and are labeled separately.",
-      };
-    }
-
     const keywords =
       String(formData.get("keywords") || "").trim() ||
       "architecture engineering";
-    const page = await samGovAdapter.search({
-      keywords,
-      limit: 25,
-      offset: 0,
-    });
 
-    if (page.meta.message && page.items.length === 0) {
-      return { error: page.meta.message };
+    /**
+     * Primary path: public daily bulk CSV (Data Services) — no API key, no
+     * Opportunities API daily quota. Fallback: Opportunities API when keyed.
+     * See https://sam.gov/data-services and open.gsa.gov Opportunities API docs.
+     */
+    let items: import("@/lib/integrations/procurement/types").NormalizedOpportunity[] =
+      [];
+    let ingestSource: "bulk_csv" | "opportunities_api" = "bulk_csv";
+    let bulkScanned = 0;
+
+    try {
+      const { searchSamBulkCsv } = await import(
+        "@/lib/integrations/procurement/sam/bulk-csv"
+      );
+      const bulk = await searchSamBulkCsv({
+        keywords,
+        limit: 25,
+        maxScan: 5000,
+        timeoutMs: 50_000,
+      });
+      items = bulk.items;
+      bulkScanned = bulk.scanned;
+      ingestSource = "bulk_csv";
+    } catch (bulkErr) {
+      console.error(
+        "[bidora] sam bulk csv failed; trying Opportunities API",
+        bulkErr instanceof Error ? bulkErr.message : bulkErr,
+      );
+      if (!samGovAdapter.configured()) {
+        return {
+          error:
+            "SAM bulk extract failed and SAM_GOV_API_KEY is not set. Try Load sample notices, or retry Sync later.",
+        };
+      }
+      const page = await samGovAdapter.search({
+        keywords,
+        limit: 25,
+        offset: 0,
+      });
+      if (page.meta.message && page.items.length === 0) {
+        return { error: page.meta.message };
+      }
+      items = page.items;
+      ingestSource = "opportunities_api";
     }
 
-    if (page.items.length === 0) {
+    if (items.length === 0) {
       return {
         error:
-          "SAM.gov returned 0 notices for those keywords. Try broader terms (e.g. architecture, engineering).",
+          ingestSource === "bulk_csv"
+            ? `SAM daily extract scanned ${bulkScanned} notices but found 0 matches for “${keywords}”. Try broader keywords.`
+            : "SAM.gov returned 0 notices for those keywords. Try broader terms (e.g. architecture, engineering).",
       };
     }
 
@@ -214,7 +246,7 @@ export async function syncSamGovSearch(
     let created = 0;
     let duplicates = 0;
     let failed = 0;
-    for (const item of page.items) {
+    for (const item of items) {
       const liveItem = { ...item, isSynthetic: false as const };
       try {
         if (useNeon) {
@@ -266,7 +298,9 @@ export async function syncSamGovSearch(
             duplicates,
             failed,
             keywords,
-            total: page.total,
+            ingestSource,
+            bulkScanned,
+            total: items.length,
           }),
         })
         .run();
@@ -285,14 +319,18 @@ export async function syncSamGovSearch(
       return {
         error:
           failed > 0
-            ? `SAM.gov returned ${page.items.length} notices but none could be saved (${failed} failed). Try Sync again.`
-            : "SAM.gov sync saved 0 notices. Try Sync again.",
+            ? `SAM returned ${items.length} notices but none could be saved (${failed} failed). Try Sync again.`
+            : "SAM sync saved 0 notices. Try Sync again.",
       };
     }
 
+    const via =
+      ingestSource === "bulk_csv"
+        ? "daily extract"
+        : "Opportunities API";
     return {
       ok: true,
-      message: `SAM.gov sync: ${created} new, ${duplicates} updated${failed ? `, ${failed} failed` : ""}${useNeon ? " (Neon durable)" : ""}.`,
+      message: `SAM.gov sync (${via}): ${created} new, ${duplicates} updated${failed ? `, ${failed} failed` : ""}${useNeon ? " · Neon" : ""}.`,
     };
   } catch (err) {
     console.error(

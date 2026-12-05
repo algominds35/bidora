@@ -288,8 +288,8 @@ async function DiscoverBody({
           }
           description={
             samReady
-              ? "SAM.gov is connected, but their public API is rate-limiting busy keys right now (HTTP 429). Wait for Sync to unlock for live notices, or load labeled sample notices to keep testing."
-              : "No live SAM data without an API key. Create a manual opportunity or use Enter demo workspace."
+              ? "Sync pulls the official SAM.gov daily contract-opportunities extract (no API daily quota), then saves matches here. If Sync is cooling down from an old API 429, wait it out or use sample notices."
+              : "Sync still works via the public SAM daily extract. Create a manual opportunity or use Enter demo workspace if needed."
           }
           action={
             <div className="flex w-full max-w-md flex-col items-center gap-3">

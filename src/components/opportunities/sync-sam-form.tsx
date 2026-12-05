@@ -7,8 +7,9 @@ import { syncSamGovSearch } from "@/lib/opportunities/actions";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 
-const COOLDOWN_KEY = "bidora_sam_sync_cooldown_until";
-/** SAM public keys often need longer than 3 minutes after repeated 429s. */
+/** v2: bulk CSV is primary Sync — ignore old API-429 cooldowns from v1 key. */
+const COOLDOWN_KEY = "bidora_sam_sync_cooldown_until_v2";
+/** Only used when Opportunities API fallback returns 429. */
 const COOLDOWN_MS = 10 * 60 * 1000;
 
 function readCooldownRemaining(): number {
@@ -54,11 +55,18 @@ export function SyncSamForm({
 
   useEffect(() => {
     if (state.ok) {
+      try {
+        window.localStorage.removeItem(COOLDOWN_KEY);
+      } catch {
+        /* ignore */
+      }
+      setCooldownMs(0);
       router.refresh();
     }
   }, [state.ok, router]);
 
   useEffect(() => {
+    // Only cooldown on Opportunities API rate limits — bulk CSV Sync has no key quota.
     if (state.error && /429|rate limit/i.test(state.error)) {
       startCooldown();
       setCooldownMs(COOLDOWN_MS);
@@ -103,7 +111,8 @@ export function SyncSamForm({
       </Button>
       {pending ? (
         <p className="basis-full text-[11px] text-[var(--muted)]">
-          Usually under a minute. Don’t click again.
+          Pulling the official SAM daily extract (no API quota). Don’t click
+          again.
         </p>
       ) : null}
       {coolingDown ? (
