@@ -37,6 +37,30 @@ export function listPipelineOpportunities(orgId: string) {
     .all();
 }
 
+/** Prefer Neon so Pipeline matches Discover across Vercel instances. */
+export async function listPipelineOpportunitiesDurable(orgId: string) {
+  const { neonOpportunitiesEnabled, listNeonOpportunitiesForOrg } =
+    await import("@/lib/db/neon-opportunities");
+  if (neonOpportunitiesEnabled()) {
+    try {
+      const neonRows = await listNeonOpportunitiesForOrg(orgId);
+      return neonRows
+        .filter((r) => !r.dismissedAt)
+        .sort((a, b) => {
+          const da = a.dueAt || "";
+          const db_ = b.dueAt || "";
+          return db_.localeCompare(da);
+        });
+    } catch (err) {
+      console.error(
+        "[bidora] neon pipeline list failed; falling back to SQLite",
+        err instanceof Error ? err.message : err,
+      );
+    }
+  }
+  return listPipelineOpportunities(orgId);
+}
+
 function scoreAndFilterDiscoverRows<
   T extends {
     id: string;

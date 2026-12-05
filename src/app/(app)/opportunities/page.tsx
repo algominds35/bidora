@@ -12,7 +12,7 @@ import {
 } from "lucide-react";
 import { getSession } from "@/lib/auth/session";
 import {
-  listPipelineOpportunities,
+  listPipelineOpportunitiesDurable,
   stageCounts,
 } from "@/lib/queries/opportunities";
 import { ensureDefaultPipelineStages } from "@/lib/collaboration/stages";
@@ -45,14 +45,23 @@ async function PipelineBody({
     .sort((a, b) => a.sortOrder - b.sortOrder)
     .map((s) => ({ key: s.stageKey, label: s.label }));
 
-  let rows = listPipelineOpportunities(session.orgId);
-  const counts = stageCounts(session.orgId);
+  let rows = await listPipelineOpportunitiesDurable(session.orgId);
   const query = (q || "").trim().toLowerCase();
   if (query) {
     rows = rows.filter((r) => {
       const hay = `${r.title} ${r.agency || ""} ${r.location || ""}`.toLowerCase();
       return hay.includes(query);
     });
+  }
+  // Prefer counts from the same durable rows Pipeline renders (Neon when active).
+  const counts: Record<string, number> = {};
+  for (const r of rows) {
+    counts[r.stage] = (counts[r.stage] || 0) + 1;
+  }
+  // Keep SQLite stageCounts as a soft fallback only when durable returned nothing
+  // but local mirror still has rows (rare mid-cutover).
+  if (rows.length === 0) {
+    Object.assign(counts, stageCounts(session.orgId));
   }
 
   const members = db

@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useMemo, useState, useTransition } from "react";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import {
@@ -25,6 +25,90 @@ import {
   saveOpportunityToPipeline,
 } from "@/lib/opportunities/actions";
 import { cn } from "@/lib/utils";
+
+function DiscoverRowActions({
+  opportunityId,
+  alreadySaved,
+}: {
+  opportunityId: string;
+  alreadySaved: boolean;
+}) {
+  const router = useRouter();
+  const [pending, startTransition] = useTransition();
+  const [status, setStatus] = useState<"idle" | "saved" | "error">(
+    alreadySaved ? "saved" : "idle",
+  );
+  const [error, setError] = useState<string | null>(null);
+
+  function onSave() {
+    setError(null);
+    startTransition(async () => {
+      const result = await saveOpportunityToPipeline(opportunityId, "triage");
+      if (result.error) {
+        setStatus("error");
+        setError(result.error);
+        return;
+      }
+      setStatus("saved");
+      router.refresh();
+      router.push("/opportunities");
+    });
+  }
+
+  function onDismiss() {
+    setError(null);
+    startTransition(async () => {
+      await dismissOpportunity(opportunityId);
+      router.refresh();
+    });
+  }
+
+  if (status === "saved") {
+    return (
+      <div className="flex flex-col items-end gap-0.5">
+        <Button
+          size="sm"
+          variant="secondary"
+          type="button"
+          disabled={pending}
+          onClick={() => router.push("/opportunities")}
+        >
+          {pending ? "Opening…" : "In Pipeline"}
+        </Button>
+      </div>
+    );
+  }
+
+  return (
+    <div className="flex flex-col items-end gap-0.5">
+      <div className="flex justify-end gap-1">
+        <Button
+          size="sm"
+          variant="secondary"
+          type="button"
+          disabled={pending}
+          onClick={onSave}
+        >
+          {pending ? "Saving…" : "Save"}
+        </Button>
+        <Button
+          size="sm"
+          variant="ghost"
+          type="button"
+          disabled={pending}
+          onClick={onDismiss}
+        >
+          Dismiss
+        </Button>
+      </div>
+      {error ? (
+        <p className="max-w-[11rem] text-right text-[10px] text-red-700">
+          {error}
+        </p>
+      ) : null}
+    </div>
+  );
+}
 
 export type OpportunityRow = {
   id: string;
@@ -204,29 +288,13 @@ export function OpportunitiesTable({
             id: "actions",
             header: "",
             cell: (info: { row: { original: OpportunityRow } }) => (
-              <div className="flex justify-end gap-1">
-                <Button
-                  size="sm"
-                  variant="secondary"
-                  type="button"
-                  onClick={() =>
-                    void saveOpportunityToPipeline(
-                      info.row.original.id,
-                      "triage",
-                    )
-                  }
-                >
-                  Save
-                </Button>
-                <Button
-                  size="sm"
-                  variant="ghost"
-                  type="button"
-                  onClick={() => void dismissOpportunity(info.row.original.id)}
-                >
-                  Dismiss
-                </Button>
-              </div>
+              <DiscoverRowActions
+                opportunityId={info.row.original.id}
+                alreadySaved={
+                  info.row.original.stage !== "new" &&
+                  info.row.original.stage !== "dismissed"
+                }
+              />
             ),
           }),
         ]
