@@ -173,9 +173,9 @@ async function PipelineBody({
             query
               ? "Try a broader search, or clear the query."
               : neonOpportunitiesEnabled()
-                ? "No durable notices yet. Open Discover → Sync SAM.gov → Save a notice. Saves write to Neon so they show here."
+                ? "Neon is connected but empty for this firm. Open Discover once (it copies synced notices into Neon), or Sync SAM.gov → Save, then return here."
                 : neonConfigured()
-                  ? "Neon URL is set but Pipeline still has no rows. Open Discover, Sync once, then Save."
+                  ? "Neon URL is set but Pipeline still has no rows. Open Discover once, then return here."
                   : "Your saved notices show on Discover as Stage = Triage (use “Saved only”). This Pipeline page stays empty until Neon DATABASE_URL is set on Vercel — SQLite cannot share Saves across servers."
           }
           action={

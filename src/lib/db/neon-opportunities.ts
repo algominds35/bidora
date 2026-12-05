@@ -295,3 +295,97 @@ export async function updateNeonOpportunityStage(
   `;
   return Array.isArray(updated) && updated.length > 0;
 }
+
+export type SqliteOpportunityMirror = {
+  sourceId: string;
+  externalId: string | null;
+  title: string;
+  agency: string | null;
+  location: string | null;
+  postedAt: string | null;
+  dueAt: string | null;
+  naics: string | null;
+  psc: string | null;
+  setAside: string | null;
+  estimatedValue: number | null;
+  summary: string | null;
+  stage: string;
+  noticeType: string | null;
+  solicitationNumber: string | null;
+  sourceUrl: string | null;
+  isSynthetic: boolean;
+  dismissedAt: string | null;
+  savedAt: string | null;
+  ownerMemberId: string | null;
+};
+
+/**
+ * Copy SQLite instance rows into Neon when durable DB is empty for this org.
+ * Fixes Pipeline showing 0 while Discover still has /tmp Sync results.
+ */
+export async function promoteSqliteOpportunitiesToNeon(
+  orgId: string,
+  rows: SqliteOpportunityMirror[],
+  orgMeta?: { orgName?: string; orgSlug?: string },
+): Promise<number> {
+  if (!rows.length) return 0;
+  await ensureNeonOrgScaffold({
+    orgId,
+    orgName: orgMeta?.orgName,
+    orgSlug: orgMeta?.orgSlug,
+  });
+
+  const sql = sqlClient();
+  let promoted = 0;
+  for (const row of rows) {
+    if (!row.externalId) continue;
+    let naics: string[] = [];
+    let psc: string[] = [];
+    try {
+      naics = row.naics ? (JSON.parse(row.naics) as string[]) : [];
+    } catch {
+      naics = [];
+    }
+    try {
+      psc = row.psc ? (JSON.parse(row.psc) as string[]) : [];
+    } catch {
+      psc = [];
+    }
+
+    const upserted = await upsertNeonOpportunityForOrg(
+      orgId,
+      {
+        sourceId: row.sourceId || "sam_gov",
+        externalId: row.externalId,
+        title: row.title,
+        agency: row.agency,
+        location: row.location,
+        postedAt: row.postedAt,
+        dueAt: row.dueAt,
+        naics: Array.isArray(naics) ? naics.map(String) : [],
+        psc: Array.isArray(psc) ? psc.map(String) : [],
+        setAside: row.setAside,
+        estimatedValue: row.estimatedValue,
+        summary: row.summary,
+        noticeType: row.noticeType,
+        solicitationNumber: row.solicitationNumber,
+        sourceUrl: row.sourceUrl,
+        isSynthetic: Boolean(row.isSynthetic),
+      },
+      { stage: row.stage || "new" },
+    );
+
+    const now = new Date().toISOString();
+    await sql`
+      update opportunities set
+        stage = ${row.stage || "new"},
+        saved_at = ${row.savedAt},
+        dismissed_at = ${row.dismissedAt},
+        owner_member_id = ${row.ownerMemberId},
+        updated_at = ${now}
+      where id = ${upserted.id} and org_id = ${orgId}
+    `;
+    promoted += 1;
+  }
+  return promoted;
+}
