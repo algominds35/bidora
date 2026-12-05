@@ -18,6 +18,7 @@ import { Input } from "@/components/ui/input";
 import { KpiCard } from "@/components/ui/kpi-card";
 import { aiConfigured, samGovConfigured } from "@/lib/auth/config";
 import { SyncSamForm } from "@/components/opportunities/sync-sam-form";
+import { LoadSampleNoticesForm } from "@/components/opportunities/load-sample-notices-form";
 import { UsFlag } from "@/components/ui/us-flag";
 
 /** Allow SAM sync server actions enough time without hanging forever. */
@@ -287,14 +288,15 @@ async function DiscoverBody({
           }
           description={
             samReady
-              ? "SAM.gov is connected. Use Sync once to pull live notices. Their public API rate-limits busy keys (HTTP 429) — Bidora will pause the button so you don’t make it worse. Fresh firms stay empty until one sync succeeds."
+              ? "SAM.gov is connected, but their public API is rate-limiting busy keys right now (HTTP 429). Wait for Sync to unlock for live notices, or load labeled sample notices to keep testing."
               : "No live SAM data without an API key. Create a manual opportunity or use Enter demo workspace."
           }
           action={
-            <div className="flex w-full max-w-md flex-col items-center gap-2">
+            <div className="flex w-full max-w-md flex-col items-center gap-3">
               {samReady ? <SyncSamForm /> : null}
+              <LoadSampleNoticesForm />
               <Link href="/opportunities/new">
-                <Button size="sm" variant={samReady ? "outline" : "default"}>
+                <Button size="sm" variant="outline">
                   Create manual opportunity
                 </Button>
               </Link>

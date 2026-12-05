@@ -8,7 +8,8 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 
 const COOLDOWN_KEY = "bidora_sam_sync_cooldown_until";
-const COOLDOWN_MS = 3 * 60 * 1000;
+/** SAM public keys often need longer than 3 minutes after repeated 429s. */
+const COOLDOWN_MS = 10 * 60 * 1000;
 
 function readCooldownRemaining(): number {
   if (typeof window === "undefined") return 0;
