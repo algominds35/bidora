@@ -9,24 +9,18 @@ export const DEMO_IDS = {
   userId: "demo_user_alex",
   memberId: "demo_member_owner",
   officeId: "demo_office_hq",
-  oppId: "demo_opp_sam_001",
-  oppId2: "demo_opp_sam_002",
-  projectIds: [
-    "demo_proj_va_clinic",
-    "demo_proj_stem",
-    "demo_proj_civic",
-  ] as const,
-  employeeIds: [
-    "demo_emp_jordan",
-    "demo_emp_sam",
-    "demo_emp_casey",
-  ] as const,
 } as const;
+
+/** Row ids scoped to org — avoids INSERT OR IGNORE skipping when JWT org ≠ canonical demo org. */
+function demoRowId(kind: string, orgId: string): string {
+  const raw = `${kind}_${orgId}`.replace(/[^a-zA-Z0-9_]/g, "_");
+  return raw.slice(0, 64);
+}
 
 /**
  * Northridge demo seed for serverless cold starts (/tmp SQLite).
  * Deterministic IDs keep sessions valid across instances; library rows
- * make Projects / People / matching usable without a full local seed.
+ * make Projects / People / Pipeline usable without a full local seed.
  */
 export function ensureMinimalDemoSeed(
   sqlite: InstanceType<typeof Database>,
@@ -83,7 +77,7 @@ export function ensureMinimalDemoSeed(
 
 function seedStableDemo(sqlite: InstanceType<typeof Database>) {
   const now = new Date().toISOString();
-  const { orgId, userId, memberId, officeId, oppId } = DEMO_IDS;
+  const { orgId, userId, memberId, officeId } = DEMO_IDS;
 
   sqlite
     .prepare(
@@ -142,31 +136,6 @@ function seedStableDemo(sqlite: InstanceType<typeof Database>) {
     )
     .run(orgId, new Date(Date.now() + 14 * 86400000).toISOString());
 
-  sqlite
-    .prepare(
-      `INSERT OR IGNORE INTO opportunities (
-        id, org_id, source_id, external_id, title, agency, location, due_at,
-        naics, psc, summary, stage, owner_member_id, fit_score, notice_type,
-        solicitation_number, is_synthetic, saved_at, created_at, updated_at
-      ) VALUES (?, ?, 'sam_gov', 'DEMO-SAM-001', ?, ?, ?, ?, ?, ?, ?, 'triage', ?, 86,
-        'Solicitation', 'DEMO-SAM-001', 1, ?, ?, ?)`,
-    )
-    .run(
-      oppId,
-      orgId,
-      "A/E Services — Regional Medical Center Modernization",
-      "Dept. of Veterans Affairs",
-      "Denver, CO",
-      new Date(Date.now() + 21 * 86400000).toISOString(),
-      JSON.stringify(["541310"]),
-      JSON.stringify(["C211"]),
-      "[SYNTHETIC DEMO — not live SAM.gov] Indefinite-delivery A/E services for medical facility modernization. SF 330 Part I required.",
-      memberId,
-      now,
-      now,
-      now,
-    );
-
   ensureDemoStages(sqlite, orgId);
   ensureDemoLibrary(sqlite, orgId, officeId, memberId);
   console.log(
@@ -175,9 +144,8 @@ function seedStableDemo(sqlite: InstanceType<typeof Database>) {
 }
 
 /**
- * Past projects + people for YOUR demo firm (Northridge).
- * Bidora is not a directory of other companies — the library is the firm’s own
- * project/people records used for matching, eligibility, and SF 330 fill.
+ * Past projects + people + synthetic jobs for a demo org.
+ * IDs are scoped to orgId so a JWT on a non-canonical demo org still gets rows.
  */
 function ensureDemoLibrary(
   sqlite: InstanceType<typeof Database>,
@@ -186,22 +154,31 @@ function ensureDemoLibrary(
   memberId: string,
 ) {
   const now = new Date().toISOString();
-  const projectRows: Array<{
-    id: string;
-    name: string;
-    ownerClient: string;
-    city: string;
-    state: string;
-    year: number;
-    cost: number;
-    fee: number;
-    typology: string;
-    disciplines: string[];
-    summary: string;
-    score: number;
-  }> = [
+
+  // Ensure an office row exists for this org (FK-safe for people)
+  const office =
+    (
+      sqlite
+        .prepare(
+          `SELECT id FROM org_offices WHERE org_id = ? ORDER BY is_hq DESC LIMIT 1`,
+        )
+        .get(orgId) as { id: string } | undefined
+    )?.id || officeId;
+
+  if (
+    !sqlite.prepare(`SELECT id FROM org_offices WHERE id = ?`).get(office)
+  ) {
+    sqlite
+      .prepare(
+        `INSERT OR IGNORE INTO org_offices (id, org_id, name, city, state, country, is_hq)
+         VALUES (?, ?, ?, ?, ?, 'US', 1)`,
+      )
+      .run(office, orgId, "Denver HQ", "Denver", "CO");
+  }
+
+  const projectDefs = [
     {
-      id: DEMO_IDS.projectIds[0],
+      key: "proj_va",
       name: "Mountain View VA Outpatient Clinic Expansion",
       ownerClient: "Dept. of Veterans Affairs",
       city: "Aurora",
@@ -216,7 +193,7 @@ function ensureDemoLibrary(
       score: 82,
     },
     {
-      id: DEMO_IDS.projectIds[1],
+      key: "proj_stem",
       name: "Front Range Community College STEM Building",
       ownerClient: "Colorado Community College System",
       city: "Westminster",
@@ -231,7 +208,7 @@ function ensureDemoLibrary(
       score: 74,
     },
     {
-      id: DEMO_IDS.projectIds[2],
+      key: "proj_civic",
       name: "City of Boulder Civic Campus Renovation",
       ownerClient: "City of Boulder",
       city: "Boulder",
@@ -244,7 +221,7 @@ function ensureDemoLibrary(
       summary: "Phased renovation of civic campus with accessibility upgrades.",
       score: 68,
     },
-  ];
+  ] as const;
 
   const insertProject = sqlite.prepare(
     `INSERT OR IGNORE INTO projects (
@@ -253,9 +230,9 @@ function ensureDemoLibrary(
       relevance_tags, completeness_score, review_status, import_source, is_synthetic, created_at, updated_at
     ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'prime', ?, ?, ?, ?, ?, 'verified', 'demo', 1, ?, ?)`,
   );
-  for (const p of projectRows) {
+  for (const p of projectDefs) {
     insertProject.run(
-      p.id,
+      demoRowId(p.key, orgId),
       orgId,
       p.name,
       p.ownerClient,
@@ -274,16 +251,9 @@ function ensureDemoLibrary(
     );
   }
 
-  const people: Array<{
-    id: string;
-    fullName: string;
-    title: string;
-    years: number;
-    withFirm: number;
-    disciplines: string[];
-  }> = [
+  const people = [
     {
-      id: DEMO_IDS.employeeIds[0],
+      key: "emp_jordan",
       fullName: "Jordan Blake",
       title: "Principal Architect",
       years: 22,
@@ -291,7 +261,7 @@ function ensureDemoLibrary(
       disciplines: ["architecture"],
     },
     {
-      id: DEMO_IDS.employeeIds[1],
+      key: "emp_sam",
       fullName: "Sam Okonkwo",
       title: "Structural Engineering Lead",
       years: 18,
@@ -299,14 +269,14 @@ function ensureDemoLibrary(
       disciplines: ["structural"],
     },
     {
-      id: DEMO_IDS.employeeIds[2],
+      key: "emp_casey",
       fullName: "Casey Nguyen",
       title: "Proposal Manager",
       years: 12,
       withFirm: 5,
       disciplines: ["architecture"],
     },
-  ];
+  ] as const;
 
   const insertPerson = sqlite.prepare(
     `INSERT OR IGNORE INTO employees (
@@ -317,11 +287,11 @@ function ensureDemoLibrary(
   );
   for (const person of people) {
     insertPerson.run(
-      person.id,
+      demoRowId(person.key, orgId),
       orgId,
       person.fullName,
       person.title,
-      officeId,
+      office,
       person.years,
       person.withFirm,
       JSON.stringify(person.disciplines),
@@ -330,30 +300,56 @@ function ensureDemoLibrary(
     );
   }
 
-  sqlite
-    .prepare(
-      `INSERT OR IGNORE INTO opportunities (
-        id, org_id, source_id, external_id, title, agency, location, due_at,
-        naics, psc, summary, stage, owner_member_id, fit_score, notice_type,
-        solicitation_number, is_synthetic, saved_at, created_at, updated_at
-      ) VALUES (?, ?, 'sam_gov', 'DEMO-SAM-002', ?, ?, ?, ?, ?, ?, ?, 'new', ?, 71,
-        'Sources Sought', 'DEMO-SAM-002', 1, ?, ?, ?)`,
-    )
-    .run(
-      DEMO_IDS.oppId2,
-      orgId,
-      "Indefinite Delivery A/E — Multi-State Transportation Corridor",
-      "Federal Highway Administration",
-      "Denver, CO / Multi-state",
-      new Date(Date.now() + 35 * 86400000).toISOString(),
-      JSON.stringify(["541330"]),
-      JSON.stringify(["C211"]),
-      "[SYNTHETIC DEMO — not live SAM.gov] Sources sought for multi-discipline A/E on corridor improvements.",
-      memberId,
-      now,
-      now,
-      now,
-    );
+  // Synthetic jobs (Pipeline + Discover). Scoped ids so every demo JWT org gets them.
+  const insertOpp = sqlite.prepare(
+    `INSERT OR IGNORE INTO opportunities (
+      id, org_id, source_id, external_id, title, agency, location, due_at,
+      naics, psc, summary, stage, owner_member_id, fit_score, notice_type,
+      solicitation_number, is_synthetic, saved_at, created_at, updated_at
+    ) VALUES (?, ?, 'sam_gov', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?)`,
+  );
+
+  insertOpp.run(
+    demoRowId("opp_sam_001", orgId),
+    orgId,
+    "DEMO-SAM-001",
+    "A/E Services — Regional Medical Center Modernization",
+    "Dept. of Veterans Affairs",
+    "Denver, CO",
+    new Date(Date.now() + 21 * 86400000).toISOString(),
+    JSON.stringify(["541310"]),
+    JSON.stringify(["C211"]),
+    "[SYNTHETIC DEMO — not live SAM.gov] Indefinite-delivery A/E services for medical facility modernization. SF 330 Part I required.",
+    "triage",
+    memberId || null,
+    86,
+    "Solicitation",
+    "DEMO-SAM-001",
+    now,
+    now,
+    now,
+  );
+
+  insertOpp.run(
+    demoRowId("opp_sam_002", orgId),
+    orgId,
+    "DEMO-SAM-002",
+    "Indefinite Delivery A/E — Multi-State Transportation Corridor",
+    "Federal Highway Administration",
+    "Denver, CO / Multi-state",
+    new Date(Date.now() + 35 * 86400000).toISOString(),
+    JSON.stringify(["541330"]),
+    JSON.stringify(["C211"]),
+    "[SYNTHETIC DEMO — not live SAM.gov] Sources sought for multi-discipline A/E on corridor improvements.",
+    "new",
+    memberId || null,
+    71,
+    "Sources Sought",
+    "DEMO-SAM-002",
+    now,
+    now,
+    now,
+  );
 }
 
 function ensureDemoStages(
@@ -366,7 +362,7 @@ function ensureDemoStages(
         `INSERT OR IGNORE INTO pipeline_stages (id, org_id, stage_key, label, sort_order, is_active)
          VALUES (?, ?, ?, ?, ?, 1)`,
       )
-      .run(`demo_stage_${key}`, orgId, key, STAGE_LABELS[key], i);
+      .run(demoRowId(`stage_${key}`, orgId), orgId, key, STAGE_LABELS[key], i);
   });
 }
 
@@ -404,42 +400,124 @@ function ensureDemoOrgGraph(
   ensureDemoLibrary(sqlite, orgId, DEMO_IDS.officeId, memberId);
 }
 
+function isDemoSession(session: SessionPayload): boolean {
+  return (
+    session.isDemo ||
+    session.email === "demo@bidora.local" ||
+    session.userId === DEMO_IDS.userId ||
+    session.orgId === DEMO_IDS.orgId
+  );
+}
+
+/** Create/heal the JWT's own org and fill demo jobs/library into THAT org. */
+function hydrateDemoSessionOrg(
+  sqlite: InstanceType<typeof Database>,
+  session: SessionPayload,
+) {
+  const now = new Date().toISOString();
+  const orgId = session.orgId;
+  const officeId = demoRowId("office_hq", orgId);
+
+  sqlite
+    .prepare(
+      `INSERT OR IGNORE INTO orgs (
+        id, name, slug, brand_display_name, uei, cage_code, primary_naics,
+        certifications, disciplines, plan_status, onboarding_completed_at,
+        is_demo, created_at, updated_at, sam_registration_status
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'trialing', ?, 1, ?, ?, 'active')`,
+    )
+    .run(
+      orgId,
+      session.orgName || "Northridge Collaborative",
+      session.orgSlug || DEMO_ORG_SLUG,
+      session.orgName || "Northridge Collaborative",
+      "DEMO123UEI456",
+      "1DEMO",
+      JSON.stringify(["541310", "541330"]),
+      JSON.stringify({ small_business: true }),
+      JSON.stringify(["architecture", "civil", "structural", "mep"]),
+      now,
+      now,
+      now,
+    );
+
+  sqlite
+    .prepare(
+      `INSERT OR IGNORE INTO org_offices (id, org_id, name, city, state, country, is_hq)
+       VALUES (?, ?, ?, ?, ?, 'US', 1)`,
+    )
+    .run(officeId, orgId, "Denver HQ", "Denver", "CO");
+
+  sqlite
+    .prepare(
+      `INSERT OR IGNORE INTO users (id, email, full_name, password_hash, auth_provider, created_at)
+       VALUES (?, ?, ?, ?, 'local', ?)`,
+    )
+    .run(
+      session.userId,
+      session.email || "demo@bidora.local",
+      session.fullName || "Alex Rivera",
+      hashSync("demo-password-123", 10),
+      now,
+    );
+
+  if (session.memberId) {
+    sqlite
+      .prepare(
+        `INSERT OR IGNORE INTO org_members (id, org_id, user_id, role, office_id, status, created_at)
+         VALUES (?, ?, ?, ?, ?, 'active', ?)`,
+      )
+      .run(
+        session.memberId,
+        orgId,
+        session.userId,
+        session.role || "owner",
+        officeId,
+        now,
+      );
+  }
+
+  ensureDemoStages(sqlite, orgId);
+  ensureDemoLibrary(
+    sqlite,
+    orgId,
+    officeId,
+    session.memberId || DEMO_IDS.memberId,
+  );
+}
+
 /**
  * When a request lands on a different Vercel instance, the JWT org may be
  * missing from that instance's /tmp DB. Recreate a compatible demo graph so
- * FK inserts (pipeline stages, etc.) do not 500.
+ * Pipeline/Discover are not empty and FK inserts do not 500.
  */
 export function reconcileSessionOrg(
   sqlite: InstanceType<typeof Database>,
   session: SessionPayload,
 ): void {
   if (!session.orgId) return;
+
   const org = sqlite
     .prepare("SELECT id FROM orgs WHERE id = ?")
     .get(session.orgId) as { id: string } | undefined;
-  if (org) {
-    ensureDemoStages(sqlite, session.orgId);
-    if (
-      session.isDemo ||
-      session.email === "demo@bidora.local" ||
-      session.orgId === DEMO_IDS.orgId
-    ) {
-      ensureDemoLibrary(
-        sqlite,
-        session.orgId,
-        DEMO_IDS.officeId,
-        session.memberId || DEMO_IDS.memberId,
-      );
+
+  if (isDemoSession(session)) {
+    if (!org) {
+      hydrateDemoSessionOrg(sqlite, session);
+      return;
     }
+    ensureDemoStages(sqlite, session.orgId);
+    ensureDemoLibrary(
+      sqlite,
+      session.orgId,
+      DEMO_IDS.officeId,
+      session.memberId || DEMO_IDS.memberId,
+    );
     return;
   }
 
-  if (
-    session.isDemo ||
-    session.email === "demo@bidora.local" ||
-    session.userId === DEMO_IDS.userId
-  ) {
-    seedStableDemo(sqlite);
+  if (org) {
+    ensureDemoStages(sqlite, session.orgId);
     return;
   }
 
@@ -449,14 +527,13 @@ export function reconcileSessionOrg(
       `INSERT OR IGNORE INTO orgs (
         id, name, slug, brand_display_name, plan_status, is_demo,
         onboarding_completed_at, created_at, updated_at, disciplines, certifications, primary_naics
-      ) VALUES (?, ?, ?, ?, 'trialing', ?, ?, ?, ?, '[]', '{}', '[]')`,
+      ) VALUES (?, ?, ?, ?, 'trialing', 0, ?, ?, ?, '[]', '{}', '[]')`,
     )
     .run(
       session.orgId,
       session.orgName || "Workspace",
       session.orgSlug || `org-${session.orgId.slice(0, 8)}`,
       session.orgName || "Workspace",
-      session.isDemo ? 1 : 0,
       now,
       now,
       now,
