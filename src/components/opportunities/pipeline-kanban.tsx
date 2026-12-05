@@ -25,7 +25,6 @@ import {
   DollarSign,
   GripVertical,
   MapPin,
-  MoreHorizontal,
   X,
 } from "lucide-react";
 import { moveOpportunityStageById } from "@/lib/collaboration/actions";
@@ -93,10 +92,12 @@ function CardBody({
   card,
   dragging,
   onOpen,
+  dragHandleProps,
 }: {
   card: KanbanCard;
   dragging?: boolean;
   onOpen?: () => void;
+  dragHandleProps?: Record<string, unknown>;
 }) {
   const due = formatDue(card.dueAt);
   const value = formatValue(card.estimatedValue);
@@ -110,66 +111,73 @@ function CardBody({
   return (
     <div
       className={cn(
-        "rounded-lg border border-[var(--border)] bg-[var(--surface)] p-3",
+        "cursor-pointer rounded-md border border-[var(--border)] bg-[var(--surface)] p-2",
         dragging && "border-[var(--forest)] ring-1 ring-[var(--forest)]/30",
       )}
+      onClick={onOpen}
+      onKeyDown={(e) => {
+        if (e.key === "Enter" || e.key === " ") {
+          e.preventDefault();
+          onOpen?.();
+        }
+      }}
+      role="button"
+      tabIndex={0}
     >
-      <div className="mb-1.5 flex items-center justify-between gap-2 text-[10px] uppercase tracking-[0.06em] text-[var(--muted)]">
+      <div className="mb-1 flex items-center justify-between gap-2 text-[10px] uppercase tracking-[0.05em] text-[var(--muted)]">
         <span className="truncate font-medium">
           {source}
           {card.externalId ? ` · ${card.externalId}` : ""}
         </span>
-        <span className="flex items-center gap-1 text-[var(--muted)]">
+        <button
+          type="button"
+          className="cursor-grab rounded p-0.5 text-[var(--muted)] hover:bg-[var(--cloud)] active:cursor-grabbing"
+          aria-label="Drag card"
+          onClick={(e) => e.stopPropagation()}
+          {...dragHandleProps}
+        >
           <GripVertical size={12} />
-          <MoreHorizontal size={12} />
-        </span>
+        </button>
       </div>
 
-      <button
-        type="button"
-        onClick={onOpen}
-        className="line-clamp-2 text-left text-[13px] font-semibold leading-snug text-[var(--charcoal)] hover:text-[var(--forest)]"
-      >
+      <p className="line-clamp-2 text-left text-[12px] font-semibold leading-snug text-[var(--charcoal)]">
         {card.title}
-      </button>
+      </p>
 
-      <div className="mt-2 space-y-1 text-[12px] text-[var(--muted)]">
+      <div className="mt-1.5 space-y-0.5 text-[11px] text-[var(--muted)]">
         {card.agency ? (
-          <p className="flex items-center gap-1.5 truncate">
-            <Building2 size={12} className="shrink-0" />
+          <p className="flex items-center gap-1 truncate">
+            <Building2 size={11} className="shrink-0" />
             <span className="truncate">{card.agency}</span>
           </p>
         ) : null}
-        {value ? (
-          <p className="flex items-center gap-1.5">
-            <DollarSign size={12} className="shrink-0" />
-            {value}
-          </p>
-        ) : null}
-        {due ? (
-          <p className="flex items-center gap-1.5">
-            <Calendar size={12} className="shrink-0" />
-            {due}
-          </p>
-        ) : null}
+        <div className="flex flex-wrap gap-x-2 gap-y-0.5">
+          {value ? (
+            <span className="inline-flex items-center gap-1">
+              <DollarSign size={11} />
+              {value}
+            </span>
+          ) : null}
+          {due ? (
+            <span className="inline-flex items-center gap-1">
+              <Calendar size={11} />
+              {due}
+            </span>
+          ) : null}
+        </div>
         {card.location ? (
-          <p className="flex items-center gap-1.5 truncate">
-            <MapPin size={12} className="shrink-0" />
+          <p className="flex items-center gap-1 truncate">
+            <MapPin size={11} className="shrink-0" />
             <span className="truncate">{card.location}</span>
           </p>
         ) : null}
       </div>
 
-      <div className="mt-2.5 flex flex-wrap items-center gap-1">
+      <div className="mt-1.5 flex flex-wrap items-center gap-1">
         {card.fitScore != null ? (
           <Badge variant="mint">Fit {Math.round(card.fitScore)}%</Badge>
-        ) : (
-          <Badge variant="muted">No fit score</Badge>
-        )}
-        {card.isSynthetic ? <Badge variant="warn">Demo</Badge> : null}
-        {card.noticeType ? (
-          <Badge variant="outline">{card.noticeType}</Badge>
         ) : null}
+        {card.isSynthetic ? <Badge variant="warn">Demo</Badge> : null}
       </div>
     </div>
   );
@@ -195,9 +203,8 @@ function SortableCard({
       }}
       className="touch-none"
       {...attributes}
-      {...listeners}
     >
-      <CardBody card={card} onOpen={onOpen} />
+      <CardBody card={card} onOpen={onOpen} dragHandleProps={listeners} />
     </div>
   );
 }
@@ -218,27 +225,29 @@ function Column({
     <div
       ref={setNodeRef}
       className={cn(
-        "flex w-[260px] shrink-0 flex-col rounded-lg",
-        isOver && "bg-[var(--mint)]/40",
+        "flex w-[240px] shrink-0 flex-col rounded-lg border border-[var(--border)] bg-[#f0f0f2] p-2",
+        isOver && "border-[var(--forest)]/30 bg-[var(--mint)]/35",
       )}
     >
-      <div className="mb-2 flex items-center gap-2 px-1">
+      <div className="mb-2 flex items-center gap-2 px-0.5">
         <span
           className={cn(
             "h-2 w-2 rounded-full",
             STAGE_DOT[stageKey] || "bg-zinc-400",
           )}
         />
-        <h3 className="text-[13px] font-medium text-[var(--charcoal)]">
+        <h3 className="text-[12px] font-semibold text-[var(--charcoal)]">
           {label}
         </h3>
-        <span className="text-[12px] text-[var(--muted)]">{cards.length}</span>
+        <span className="rounded-md bg-white px-1.5 py-0.5 text-[11px] tabular-nums text-[var(--muted)]">
+          {cards.length}
+        </span>
       </div>
       <SortableContext
         items={cards.map((c) => c.id)}
         strategy={verticalListSortingStrategy}
       >
-        <div className="flex min-h-[120px] flex-col gap-2 rounded-lg border border-transparent p-0.5">
+        <div className="flex min-h-[100px] flex-col gap-1.5">
           {cards.map((card) => (
             <SortableCard
               key={card.id}
@@ -247,7 +256,7 @@ function Column({
             />
           ))}
           {cards.length === 0 ? (
-            <div className="flex flex-1 items-center justify-center rounded-md border border-dashed border-[var(--border)] px-2 py-8 text-[12px] text-[var(--muted)]">
+            <div className="flex flex-1 items-center justify-center rounded-md border border-dashed border-[var(--border)] bg-white/50 px-2 py-6 text-[11px] text-[var(--muted)]">
               Drop here
             </div>
           ) : null}
@@ -273,11 +282,13 @@ function DetailPanel({
   const qual = qualificationLabel(card);
 
   return (
-    <aside className="flex w-full max-w-[360px] shrink-0 flex-col border-l border-[var(--border)] bg-[var(--surface)]">
-      <div className="flex items-start justify-between gap-2 border-b border-[var(--border)] px-4 py-3">
+    <aside className="flex w-full max-w-[340px] shrink-0 flex-col border-l border-[var(--border)] bg-[var(--surface)]">
+      <div className="flex items-start justify-between gap-2 border-b border-[var(--border)] px-3.5 py-3">
         <div className="min-w-0">
-          <p className="section-label">Opportunity</p>
-          <h2 className="mt-1 text-[15px] font-semibold leading-snug text-[var(--charcoal)]">
+          <p className="text-[10px] font-medium uppercase tracking-[0.06em] text-[var(--muted)]">
+            Opportunity detail
+          </p>
+          <h2 className="mt-1 text-[14px] font-semibold leading-snug text-[var(--charcoal)]">
             {card.title}
           </h2>
         </div>
@@ -291,23 +302,40 @@ function DetailPanel({
         </button>
       </div>
 
-      <div className="flex-1 space-y-4 overflow-y-auto px-4 py-4 text-[13px]">
+      <div className="flex-1 space-y-3.5 overflow-y-auto px-3.5 py-3.5 text-[13px]">
         <div className="flex flex-wrap gap-1.5">
           <Badge variant={qual.tone}>{qual.label}</Badge>
           {card.fitScore != null ? (
-            <Badge variant="outline">
-              Fit {Math.round(card.fitScore)}% (scored)
-            </Badge>
+            <Badge variant="mint">Fit {Math.round(card.fitScore)}%</Badge>
           ) : (
-            <Badge variant="muted">No fit score yet</Badge>
+            <Badge variant="muted">No fit score</Badge>
           )}
-          {card.isSynthetic ? <Badge variant="warn">Demo data</Badge> : null}
+          {card.isSynthetic ? <Badge variant="warn">Synthetic Demo</Badge> : null}
           {card.noticeType ? (
             <Badge variant="outline">{card.noticeType}</Badge>
           ) : null}
         </div>
 
-        <dl className="space-y-2.5">
+        <div className="grid grid-cols-2 gap-2">
+          <div className="rounded-md border border-[var(--border)] bg-[var(--cloud)]/50 px-2.5 py-2">
+            <p className="text-[10px] uppercase tracking-[0.04em] text-[var(--muted)]">
+              Deadline
+            </p>
+            <p className="mt-0.5 font-medium text-[var(--charcoal)]">
+              {due || "—"}
+            </p>
+          </div>
+          <div className="rounded-md border border-[var(--border)] bg-[var(--cloud)]/50 px-2.5 py-2">
+            <p className="text-[10px] uppercase tracking-[0.04em] text-[var(--muted)]">
+              Owner
+            </p>
+            <p className="mt-0.5 truncate font-medium text-[var(--charcoal)]">
+              {card.ownerName || "Unassigned"}
+            </p>
+          </div>
+        </div>
+
+        <dl className="space-y-2">
           <div>
             <dt className="text-[11px] text-[var(--muted)]">Agency</dt>
             <dd className="text-[var(--charcoal)]">{card.agency || "—"}</dd>
@@ -315,14 +343,6 @@ function DetailPanel({
           <div>
             <dt className="text-[11px] text-[var(--muted)]">Location</dt>
             <dd className="text-[var(--charcoal)]">{card.location || "—"}</dd>
-          </div>
-          <div>
-            <dt className="text-[11px] text-[var(--muted)]">Deadline</dt>
-            <dd className="text-[var(--charcoal)]">{due || "—"}</dd>
-          </div>
-          <div>
-            <dt className="text-[11px] text-[var(--muted)]">Owner</dt>
-            <dd className="text-[var(--charcoal)]">{card.ownerName || "—"}</dd>
           </div>
           <div>
             <dt className="text-[11px] text-[var(--muted)]">Source</dt>
@@ -336,26 +356,27 @@ function DetailPanel({
         {card.summary ? (
           <div>
             <p className="text-[11px] text-[var(--muted)]">Summary</p>
-            <p className="mt-1 leading-relaxed text-[var(--charcoal)]">
+            <p className="mt-1 line-clamp-6 leading-relaxed text-[var(--charcoal)]">
               {card.summary}
             </p>
           </div>
         ) : null}
 
         <div>
-          <p className="mb-1.5 text-[11px] text-[var(--muted)]">
-            Fit evidence
-          </p>
-          <p className="rounded-md border border-[var(--border)] bg-[var(--cloud)] px-2.5 py-2 text-[12px] text-[var(--muted)]">
+          <p className="mb-1 text-[11px] text-[var(--muted)]">Fit evidence</p>
+          <p className="rounded-md border border-[var(--border)] bg-[var(--cloud)] px-2.5 py-2 text-[12px] leading-relaxed text-[var(--muted)]">
             {card.fitScore != null
-              ? `Stored fit score ${Math.round(card.fitScore)}% from Bidora matching (not a live AI prediction). Open the opportunity for project/people match detail.`
-              : "No stored fit score for this notice. Run matching from the opportunity page after library data is available."}
+              ? `Stored fit ${Math.round(card.fitScore)}% from Bidora matching — not a live AI prediction. Open full record for project/people evidence.`
+              : "No stored fit score. Run matching from the opportunity page after library data is available."}
           </p>
         </div>
 
         <div>
-          <label className="text-[11px] text-[var(--muted)]" htmlFor="panel-stage">
-            Stage
+          <label
+            className="text-[11px] text-[var(--muted)]"
+            htmlFor="panel-stage"
+          >
+            Move stage
           </label>
           <select
             id="panel-stage"
@@ -380,7 +401,9 @@ function DetailPanel({
 
       <div className="border-t border-[var(--border)] p-3">
         <Link href={`/opportunities/${card.id}`}>
-          <Button className="w-full">Open full opportunity</Button>
+          <Button className="w-full" size="sm">
+            Open full opportunity
+          </Button>
         </Link>
       </div>
     </aside>
@@ -453,8 +476,8 @@ export function PipelineKanban({
   }
 
   return (
-    <div className="flex min-h-[420px] overflow-hidden rounded-lg border border-[var(--border)] bg-[var(--surface)]">
-      <div className="min-w-0 flex-1 overflow-x-auto p-3">
+    <div className="flex min-h-[420px] max-w-full overflow-hidden rounded-lg border border-[var(--border)] bg-[var(--surface)]">
+      <div className="min-w-0 flex-1 overflow-x-auto p-2.5">
         <DndContext
           sensors={sensors}
           collisionDetection={closestCorners}

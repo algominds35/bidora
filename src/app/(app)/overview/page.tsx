@@ -24,7 +24,6 @@ import { KpiCard, InsightCard } from "@/components/ui/kpi-card";
 import { samGovConfigured } from "@/lib/auth/config";
 
 function greeting() {
-  // Display in user's Europe/Paris zone
   const hour = Number(
     new Intl.DateTimeFormat("en-GB", {
       hour: "numeric",
@@ -37,20 +36,22 @@ function greeting() {
   return "Good evening";
 }
 
+function formatValue(sum: number, count: number) {
+  if (count === 0) return "—";
+  if (sum >= 1_000_000) return `$${(sum / 1_000_000).toFixed(1)}M`;
+  return `$${Math.round(sum).toLocaleString()}`;
+}
+
 async function DashboardBody() {
   const session = await getSession();
   if (!session?.orgId) redirect("/onboarding");
 
   const stats = getDashboardStats(session.orgId);
   const firstName = session.fullName.split(/\s+/)[0] || session.fullName;
-  const strongFit = stats.upcoming.filter(
-    (o) => o.fitScore != null && o.fitScore >= 70,
-  ).length;
   const pursuits =
     (stats.byStage.go || 0) +
     (stats.byStage.pursuit || 0) +
     (stats.byStage.submitted || 0);
-  const deadlines = stats.upcoming.length;
   const isEmpty =
     stats.opportunityCount === 0 &&
     stats.projectCount === 0 &&
@@ -68,12 +69,19 @@ async function DashboardBody() {
             {session.isDemo ? " · Demo data" : ""}.
           </p>
         </div>
-        <Link href="/opportunities/discover">
-          <Button className="gap-1.5">
-            <Compass size={14} />
-            Discover Opportunities
-          </Button>
-        </Link>
+        <div className="flex gap-1.5">
+          <Link href="/opportunities">
+            <Button variant="outline" size="sm">
+              Open pipeline
+            </Button>
+          </Link>
+          <Link href="/opportunities/discover">
+            <Button size="sm" className="gap-1.5">
+              <Compass size={14} />
+              Discover
+            </Button>
+          </Link>
+        </div>
       </div>
 
       {isEmpty ? (
@@ -93,45 +101,83 @@ async function DashboardBody() {
               label="Total Opportunities"
               value={String(stats.opportunityCount)}
               icon={Briefcase}
-              hint="In this workspace"
+              hint="From stored records"
             />
             <KpiCard
               label="Strong fit"
-              value={String(strongFit)}
+              value={String(stats.strongFitCount)}
               icon={Sparkles}
-              hint="Fit score ≥ 70 (stored)"
+              hint={
+                stats.avgFitScore != null
+                  ? `Avg fit ${stats.avgFitScore}% · ≥ 70`
+                  : "Fit score ≥ 70 (stored)"
+              }
             />
             <KpiCard
-              label="Active pursuits"
-              value={String(pursuits)}
+              label="Due in 14 days"
+              value={String(stats.dueSoonCount)}
+              icon={CalendarClock}
+              hint="Open pursuits only"
+            />
+            <KpiCard
+              label="Est. pipeline value"
+              value={formatValue(
+                stats.estimatedValueSum,
+                stats.estimatedValueCount,
+              )}
               icon={Target}
-              hint="Go + Pursuit + Submitted"
-            />
-            <KpiCard
-              label="Library"
-              value={`${stats.projectCount} / ${stats.employeeCount}`}
-              icon={FolderKanban}
-              hint={`Projects / people · ${stats.avgCompleteness}% avg`}
+              hint={
+                stats.estimatedValueCount === 0
+                  ? "No estimates on records"
+                  : `${stats.estimatedValueCount} with value · ${pursuits} active`
+              }
             />
           </div>
 
+          {stats.actions.length > 0 ? (
+            <Card>
+              <CardHeader className="flex flex-row items-center justify-between space-y-0 border-b border-[var(--border)] py-3">
+                <CardTitle>Actionable intelligence</CardTitle>
+                <span className="text-[11px] text-[var(--muted)]">
+                  Derived from workspace records
+                </span>
+              </CardHeader>
+              <CardContent className="grid gap-2 py-3 sm:grid-cols-2 xl:grid-cols-3">
+                {stats.actions.map((a) => (
+                  <Link
+                    key={a.id}
+                    href={a.href}
+                    className="rounded-md border border-[var(--border)] bg-[var(--cloud)]/60 px-3 py-2.5 transition-colors hover:border-[var(--forest)]/25"
+                  >
+                    <p className="text-[13px] font-semibold text-[var(--charcoal)]">
+                      {a.title}
+                    </p>
+                    <p className="mt-0.5 text-[12px] text-[var(--muted)]">
+                      {a.detail}
+                    </p>
+                  </Link>
+                ))}
+              </CardContent>
+            </Card>
+          ) : null}
+
           <div className="grid gap-2.5 sm:grid-cols-2 xl:grid-cols-3">
             <InsightCard
-              title="Open opportunities"
-              count={stats.opportunityCount}
-              description="In pipeline for this org"
+              title="Needs triage"
+              count={stats.needsTriageCount}
+              description="New + Triage stages"
               href="/opportunities"
               icon={Briefcase}
-              tone="green"
+              tone="amber"
               demo={session.isDemo}
             />
             <InsightCard
-              title="Upcoming deadlines"
-              count={deadlines}
-              description="Due dates on open pursuits"
+              title="Active pursuits"
+              count={pursuits}
+              description="Go + Pursuit + Submitted"
               href="/opportunities"
-              icon={CalendarClock}
-              tone="amber"
+              icon={Target}
+              tone="green"
               demo={session.isDemo}
             />
             <InsightCard
@@ -180,7 +226,7 @@ async function DashboardBody() {
             <Card>
               <CardHeader className="flex flex-row items-center justify-between space-y-0 border-b border-[var(--border)] py-3">
                 <div className="flex items-center gap-2">
-                  <CardTitle>Recent opportunities</CardTitle>
+                  <CardTitle>Upcoming deadlines</CardTitle>
                   {session.isDemo ? (
                     <Badge variant="warn">Synthetic Demo</Badge>
                   ) : null}
@@ -222,6 +268,11 @@ async function DashboardBody() {
                               >
                                 {o.title}
                               </Link>
+                              {o.isSynthetic ? (
+                                <span className="ml-1.5 text-[10px] text-amber-700">
+                                  Demo
+                                </span>
+                              ) : null}
                             </td>
                             <td className="px-3 py-2.5 text-[var(--muted)]">
                               {o.agency || "—"}
@@ -282,25 +333,38 @@ async function DashboardBody() {
                 {Object.keys(stats.byStage).length === 0 ? (
                   <p className="text-[13px] text-[var(--muted)]">No stages yet</p>
                 ) : (
-                  Object.entries(stats.byStage).map(([stage, count]) => (
-                    <div
-                      key={stage}
-                      className="flex items-center justify-between rounded-md border border-[var(--border)] px-2.5 py-2 text-[13px]"
-                    >
-                      <span className="text-[var(--charcoal)]">
-                        {STAGE_LABELS[stage as OpportunityStage] || stage}
-                      </span>
-                      <span className="font-semibold tabular-nums text-[var(--forest)]">
-                        {count}
-                      </span>
-                    </div>
-                  ))
+                  Object.entries(stats.byStage).map(([stage, count]) => {
+                    const max = Math.max(
+                      ...Object.values(stats.byStage),
+                      1,
+                    );
+                    return (
+                      <div key={stage} className="space-y-1">
+                        <div className="flex items-center justify-between text-[13px]">
+                          <span className="text-[var(--charcoal)]">
+                            {STAGE_LABELS[stage as OpportunityStage] || stage}
+                          </span>
+                          <span className="font-semibold tabular-nums text-[var(--forest)]">
+                            {count}
+                          </span>
+                        </div>
+                        <div className="h-1 overflow-hidden rounded-full bg-[var(--cloud)]">
+                          <div
+                            className="h-full rounded-full bg-[var(--forest)]/70"
+                            style={{ width: `${(count / max) * 100}%` }}
+                          />
+                        </div>
+                      </div>
+                    );
+                  })
                 )}
                 <div className="rounded-md bg-[var(--cloud)] px-2.5 py-2 text-[12px] text-[var(--muted)]">
-                  Avg project completeness{" "}
+                  Library completeness{" "}
                   <strong className="text-[var(--charcoal)]">
                     {stats.avgCompleteness}%
                   </strong>
+                  {" · "}
+                  {stats.projectCount} projects / {stats.employeeCount} people
                 </div>
               </CardContent>
             </Card>

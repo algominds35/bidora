@@ -20,7 +20,7 @@ export default async function AppLayout({
   reconcileDbSession(session);
 
   return (
-    <div className="flex h-screen overflow-hidden bg-[var(--cloud)]">
+    <div className="flex h-screen max-w-[100vw] overflow-hidden bg-[var(--cloud)]">
       <a href="#main-content" className="skip-link">
         Skip to main content
       </a>
@@ -30,12 +30,12 @@ export default async function AppLayout({
         role={session.role}
         fullName={session.fullName}
       />
-      <div className="flex min-w-0 flex-1 flex-col">
+      <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
         <ConnectionBanner />
         <Topbar session={session} />
         <main
           id="main-content"
-          className="flex-1 overflow-y-auto px-4 py-4 md:px-5"
+          className="min-w-0 flex-1 overflow-x-hidden overflow-y-auto px-4 py-4 md:px-5"
           tabIndex={-1}
         >
           {children}

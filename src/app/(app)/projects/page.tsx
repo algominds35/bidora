@@ -26,20 +26,21 @@ async function ProjectsBody({
   const gaps = libraryGapSummary(session.orgId);
 
   return (
-    <div className="space-y-6 animate-fade-up">
-      <div className="flex flex-wrap items-end justify-between gap-3">
+    <div className="space-y-4 animate-fade-up">
+      <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h1 className="text-3xl text-[var(--forest)]">
+          <h1 className="text-[1.25rem] font-semibold tracking-tight text-[var(--charcoal)]">
             Projects
           </h1>
-          <p className="mt-1 text-sm text-[var(--charcoal)]/65">
+          <p className="mt-0.5 text-[13px] text-[var(--muted)]">
             Past-performance library with deterministic completeness scoring.
-            Avg completeness {gaps.avgProjectCompleteness}%.
+            Avg completeness {gaps.avgProjectCompleteness}%
+            {session.isDemo ? " · Demo data" : ""}.
           </p>
         </div>
         <div className="flex gap-2">
           <Link href="/projects/new">
-            <Button>Add project</Button>
+            <Button size="sm">Add project</Button>
           </Link>
         </div>
       </div>
