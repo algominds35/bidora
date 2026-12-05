@@ -14,6 +14,12 @@ export type DashboardStats = {
   avgCompleteness: number;
   employeeCount: number;
   packageCount: number;
+  strongFitCount: number;
+  dueSoonCount: number;
+  needsTriageCount: number;
+  estimatedValueSum: number;
+  estimatedValueCount: number;
+  avgFitScore: number | null;
   upcoming: Array<{
     id: string;
     title: string;
@@ -21,6 +27,15 @@ export type DashboardStats = {
     stage: string;
     dueAt: string | null;
     fitScore: number | null;
+    estimatedValue: number | null;
+    isSynthetic: boolean;
+  }>;
+  actions: Array<{
+    id: string;
+    kind: "deadline" | "triage" | "strong_fit" | "library";
+    title: string;
+    detail: string;
+    href: string;
   }>;
 };
 
@@ -60,10 +75,41 @@ export function getDashboardStats(orgId: string): DashboardStats {
     .where(eq(applications.orgId, orgId))
     .get()?.count;
 
-  const upcoming = oppRows
-    .filter((o) => o.dueAt && o.stage !== "won" && o.stage !== "lost" && o.stage !== "no_go")
+  const open = oppRows.filter(
+    (o) => o.stage !== "won" && o.stage !== "lost" && o.stage !== "no_go",
+  );
+  const now = Date.now();
+  const fourteenDays = 14 * 86400000;
+  const dueSoon = open.filter((o) => {
+    if (!o.dueAt) return false;
+    const t = new Date(o.dueAt).getTime();
+    return t >= now && t <= now + fourteenDays;
+  });
+  const strongFit = open.filter(
+    (o) => o.fitScore != null && o.fitScore >= 70,
+  );
+  const needsTriage = open.filter(
+    (o) => o.stage === "new" || o.stage === "triage",
+  );
+  const withValue = open.filter(
+    (o) => o.estimatedValue != null && Number.isFinite(o.estimatedValue),
+  );
+  const estimatedValueSum = withValue.reduce(
+    (s, o) => s + (o.estimatedValue || 0),
+    0,
+  );
+  const scored = open.filter((o) => o.fitScore != null);
+  const avgFitScore =
+    scored.length === 0
+      ? null
+      : Math.round(
+          scored.reduce((s, o) => s + (o.fitScore || 0), 0) / scored.length,
+        );
+
+  const upcoming = open
+    .filter((o) => o.dueAt)
     .sort((a, b) => String(a.dueAt).localeCompare(String(b.dueAt)))
-    .slice(0, 5)
+    .slice(0, 8)
     .map((o) => ({
       id: o.id,
       title: o.title,
@@ -71,7 +117,55 @@ export function getDashboardStats(orgId: string): DashboardStats {
       stage: o.stage,
       dueAt: o.dueAt,
       fitScore: o.fitScore,
+      estimatedValue: o.estimatedValue,
+      isSynthetic: Boolean(o.isSynthetic),
     }));
+
+  const actions: DashboardStats["actions"] = [];
+  if (dueSoon.length > 0) {
+    const first = dueSoon.sort((a, b) =>
+      String(a.dueAt).localeCompare(String(b.dueAt)),
+    )[0];
+    actions.push({
+      id: "deadline",
+      kind: "deadline",
+      title: `${dueSoon.length} deadline${dueSoon.length === 1 ? "" : "s"} in 14 days`,
+      detail: first
+        ? `Next: ${first.title.slice(0, 56)}`
+        : "Review due dates in Pipeline",
+      href: "/opportunities",
+    });
+  }
+  if (needsTriage.length > 0) {
+    actions.push({
+      id: "triage",
+      kind: "triage",
+      title: `${needsTriage.length} need triage`,
+      detail: "New / Triage stages waiting for go–no-go",
+      href: "/opportunities",
+    });
+  }
+  if (strongFit.length > 0) {
+    actions.push({
+      id: "strong_fit",
+      kind: "strong_fit",
+      title: `${strongFit.length} strong-fit pursuits`,
+      detail: "Stored fit ≥ 70% — prioritize pursuit owners",
+      href: "/opportunities",
+    });
+  }
+  if (projectRows.length === 0 || Number(employeeCount || 0) === 0) {
+    actions.push({
+      id: "library",
+      kind: "library",
+      title: "Library gaps limit match quality",
+      detail:
+        projectRows.length === 0
+          ? "Add past-performance projects to improve Fit"
+          : "Add people profiles for SF 330 staffing",
+      href: projectRows.length === 0 ? "/projects" : "/people",
+    });
+  }
 
   return {
     opportunityCount: oppRows.length,
@@ -80,7 +174,14 @@ export function getDashboardStats(orgId: string): DashboardStats {
     avgCompleteness: Math.round(avgCompleteness),
     employeeCount: Number(employeeCount || 0),
     packageCount: Number(packageCount || 0),
+    strongFitCount: strongFit.length,
+    dueSoonCount: dueSoon.length,
+    needsTriageCount: needsTriage.length,
+    estimatedValueSum,
+    estimatedValueCount: withValue.length,
+    avgFitScore,
     upcoming,
+    actions,
   };
 }
 

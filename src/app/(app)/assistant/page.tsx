@@ -51,14 +51,15 @@ async function AssistantBody({
     .slice(0, 40);
 
   return (
-    <div className="space-y-6 animate-fade-up">
+    <div className="space-y-4 animate-fade-up">
       <div>
-        <h1 className="text-3xl text-[var(--forest)]">
-          Industry assistant
+        <h1 className="text-[1.25rem] font-semibold tracking-tight text-[var(--charcoal)]">
+          AI Analysis
         </h1>
-        <p className="mt-1 text-sm text-[var(--charcoal)]/65">
+        <p className="mt-0.5 text-[13px] text-[var(--muted)]">
           Contextual to your org and selected solicitation. Citations only —
-          never auto-modifies verified library data.
+          never auto-modifies verified library data
+          {session.isDemo ? " · Demo data" : ""}.
         </p>
         <div className="mt-2 flex flex-wrap gap-2">
           {aiConfigured() ? (

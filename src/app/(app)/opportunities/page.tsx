@@ -95,13 +95,13 @@ async function PipelineBody({
         <div className="flex items-center gap-1.5">
           {session.isDemo ? <Badge variant="warn">Demo data</Badge> : null}
           <Link href="/opportunities/discover">
-            <Button size="sm" className="gap-1.5">
+            <Button size="sm" variant="outline" className="gap-1.5">
               <Compass size={14} />
-              Discover Opportunities
+              Discover
             </Button>
           </Link>
           <Link href="/opportunities/new">
-            <Button size="sm" variant="outline" className="gap-1.5">
+            <Button size="sm" className="gap-1.5">
               <Plus size={14} />
               Manual
             </Button>

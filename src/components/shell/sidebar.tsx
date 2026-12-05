@@ -65,7 +65,7 @@ export function AppSidebar({
   return (
     <aside
       className={cn(
-        "relative flex h-full flex-col bg-[var(--forest)] text-white transition-[width] duration-200",
+        "relative flex h-full shrink-0 flex-col overflow-hidden bg-[var(--forest)] text-white transition-[width] duration-200",
         collapsed ? "w-[56px]" : "w-[220px]",
       )}
     >
