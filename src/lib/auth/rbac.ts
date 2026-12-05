@@ -8,7 +8,8 @@ export type Capability =
   | "members.manage"
   | "pipeline.admin"
   | "content.edit"
-  | "content.view";
+  | "content.view"
+  | "firm.sensitive"; // UEI/CAGE/SAM/insurance/authorized reps
 
 const ROLE_CAPS: Record<Role, Capability[]> = {
   owner: [
@@ -19,6 +20,7 @@ const ROLE_CAPS: Record<Role, Capability[]> = {
     "pipeline.admin",
     "content.edit",
     "content.view",
+    "firm.sensitive",
   ],
   admin: [
     "org.manage",
@@ -27,6 +29,7 @@ const ROLE_CAPS: Record<Role, Capability[]> = {
     "pipeline.admin",
     "content.edit",
     "content.view",
+    "firm.sensitive",
   ],
   bd_lead: [
     "members.invite",

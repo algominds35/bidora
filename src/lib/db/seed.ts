@@ -12,12 +12,14 @@ import {
   orgMembers,
   orgOffices,
   orgs,
+  projectEmployees,
   projects,
   searchProfiles,
   subscriptions,
   users,
   auditLogs,
 } from "./schema";
+import { scoreProjectCompleteness } from "../library/completeness";
 
 /** Isolated demo workspace — synthetic Northridge Collaborative A/E firm */
 
@@ -448,6 +450,238 @@ async function seed() {
 
     console.log("Demo org already present — applied Phase 2 synthetic flags / profiles");
   }
+
+  enrichPhase3Demo(demoOrg.id);
+}
+
+function enrichPhase3Demo(orgId: string) {
+  db.update(orgs)
+    .set({
+      samRegistrationStatus: "active",
+      samExpiration: new Date(
+        Date.now() + 200 * 24 * 60 * 60 * 1000,
+      ).toISOString(),
+      insurance: JSON.stringify({
+        general_liability: "SYN-GL-001",
+        professional_liability: "SYN-PL-001",
+        workers_comp: "SYN-WC-001",
+      }),
+      authorizedReps: JSON.stringify([
+        {
+          fullName: "Alex Rivera",
+          title: "Principal / Owner",
+          email: "demo@bidora.local",
+        },
+      ]),
+      certifications: JSON.stringify({
+        dbe: false,
+        wbe: false,
+        sdvosb: false,
+        small_business: true,
+        hubzone: false,
+        eight_a: false,
+      }),
+      legalEntityType: "LLC",
+      yearEstablished: 2008,
+      employeeCountBand: "50-100",
+      updatedAt: new Date().toISOString(),
+    })
+    .where(eq(orgs.id, orgId))
+    .run();
+
+  // Mark existing projects synthetic + recompute completeness + fill gaps
+  const existingProjects = db
+    .select()
+    .from(projects)
+    .where(eq(projects.orgId, orgId))
+    .all();
+  for (const p of existingProjects) {
+    const next = {
+      ...p,
+      ownerType: p.ownerType || "federal",
+      clientContact: p.clientContact || "Synthetic POC",
+      squareFootage: p.squareFootage || 40000,
+      isSynthetic: true,
+      importSource: p.importSource || "demo",
+      reviewStatus: p.reviewStatus || "verified",
+      relevanceTags:
+        p.relevanceTags || JSON.stringify(["healthcare", "federal-adjacent"]),
+    };
+    const score = scoreProjectCompleteness(next);
+    db.update(projects)
+      .set({
+        ownerType: next.ownerType,
+        clientContact: next.clientContact,
+        squareFootage: next.squareFootage,
+        isSynthetic: true,
+        importSource: next.importSource,
+        reviewStatus: next.reviewStatus,
+        relevanceTags: next.relevanceTags,
+        completenessScore: score.score,
+        updatedAt: new Date().toISOString(),
+      })
+      .where(eq(projects.id, p.id))
+      .run();
+  }
+
+  if (existingProjects.length < 5) {
+    const extras = [
+      {
+        name: "USACE District HQ Renovation (Synthetic)",
+        ownerClient: "US Army Corps of Engineers",
+        typology: "civic",
+        ownerType: "federal",
+        locationCity: "Omaha",
+        locationState: "NE",
+        disciplines: ["architecture", "structural"],
+      },
+      {
+        name: "Regional Airport Terminal Concourse B (Synthetic)",
+        ownerClient: "Denver International Airport",
+        typology: "aviation",
+        ownerType: "local",
+        locationCity: "Denver",
+        locationState: "CO",
+        disciplines: ["architecture", "civil", "mep"],
+      },
+    ];
+    for (const e of extras) {
+      const payload = {
+        name: e.name,
+        ownerClient: e.ownerClient,
+        clientContact: "Demo Contact",
+        locationCity: e.locationCity,
+        locationState: e.locationState,
+        completionYear: 2020,
+        constructionCost: 90_000_000,
+        firmFee: 5_500_000,
+        firmRole: "prime",
+        typology: e.typology,
+        ownerType: e.ownerType,
+        squareFootage: 120000,
+        disciplines: JSON.stringify(e.disciplines),
+        scopeSummary:
+          "[SYNTHETIC DEMO] Labeled demo past-performance reference — not a live project record.",
+        relevanceTags: JSON.stringify([e.typology, "synthetic"]),
+        sf330ProfileCode: "P07",
+        reviewStatus: "verified",
+        importSource: "demo",
+        isSynthetic: true,
+      };
+      const score = scoreProjectCompleteness(payload);
+      db.insert(projects)
+        .values({
+          id: nanoid(),
+          orgId,
+          completenessScore: score.score,
+          updatedAt: new Date().toISOString(),
+          ...payload,
+        })
+        .run();
+    }
+  }
+
+  const people = db
+    .select()
+    .from(employees)
+    .where(eq(employees.orgId, orgId))
+    .all();
+  for (const person of people) {
+    db.update(employees)
+      .set({
+        isSynthetic: true,
+        importSource: person.importSource || "demo",
+        reviewStatus: person.reviewStatus || "verified",
+        availability: person.availability || "available",
+        certifications:
+          person.certifications ||
+          JSON.stringify([
+            { name: "LEED AP", issuer: "USGBC", expiresAt: "2028-12-01" },
+          ]),
+        licenses:
+          person.licenses ||
+          JSON.stringify([
+            { state: "CO", type: "RA/PE", expiresAt: "2027-06-30" },
+          ]),
+        updatedAt: new Date().toISOString(),
+      })
+      .where(eq(employees.id, person.id))
+      .run();
+  }
+
+  if (people.length < 5) {
+    db.insert(employees)
+      .values({
+        id: nanoid(),
+        orgId,
+        fullName: "Morgan Ellis",
+        title: "MEP Principal",
+        yearsExperience: 16,
+        yearsWithFirm: 4,
+        disciplines: JSON.stringify(["mep"]),
+        licenses: JSON.stringify([
+          { state: "CO", type: "PE", expiresAt: "2026-03-15" },
+        ]),
+        certifications: JSON.stringify([]),
+        resumeSummary:
+          "[SYNTHETIC DEMO] MEP principal for healthcare and aviation work.",
+        availability: "limited",
+        reviewStatus: "verified",
+        importSource: "demo",
+        isSynthetic: true,
+        isActive: true,
+      })
+      .run();
+    db.insert(employees)
+      .values({
+        id: nanoid(),
+        orgId,
+        fullName: "Riley Chen",
+        title: "Civil Project Manager",
+        yearsExperience: 11,
+        yearsWithFirm: 3,
+        disciplines: JSON.stringify(["civil"]),
+        licenses: JSON.stringify([
+          { state: "CO", type: "PE", expiresAt: "2029-01-01" },
+        ]),
+        resumeSummary: "[SYNTHETIC DEMO] Civil PM — site and transit corridors.",
+        availability: "available",
+        reviewStatus: "verified",
+        importSource: "demo",
+        isSynthetic: true,
+        isActive: true,
+      })
+      .run();
+  }
+
+  const refreshedProjects = db
+    .select()
+    .from(projects)
+    .where(eq(projects.orgId, orgId))
+    .all();
+  const refreshedPeople = db
+    .select()
+    .from(employees)
+    .where(eq(employees.orgId, orgId))
+    .all();
+  if (refreshedProjects[0] && refreshedPeople[0]) {
+    const existingLink = db
+      .select()
+      .from(projectEmployees)
+      .where(eq(projectEmployees.projectId, refreshedProjects[0].id))
+      .all();
+    if (existingLink.length === 0) {
+      db.insert(projectEmployees)
+        .values({
+          projectId: refreshedProjects[0].id,
+          employeeId: refreshedPeople[0].id,
+          roleOnProject: "Project Architect",
+        })
+        .run();
+    }
+  }
+
+  console.log("Phase 3 demo enrichment applied (synthetic firm/library data)");
 }
 
 seed().catch((err) => {

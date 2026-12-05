@@ -4,7 +4,7 @@
 
 US A/E public-procurement win platform for mid-size architecture & engineering firms. Brand colors: Forest `#102F29` · Mint `#9CE6B8` · Cloud `#F5F7F6` · Charcoal `#182220`.
 
-Phases **1–2** are implemented locally: foundation/tenancy plus Discover Opportunities, SAM.gov adapter (live only with API key), search profiles, opportunity detail workspace, and document ingest jobs.
+Phases **1–3** are implemented locally: foundation/tenancy, Discover Opportunities / SAM adapters, and **company intelligence** (project/people libraries, firm profile, Go/No-Go eligibility, structured matching).
 
 ## Stack
 
@@ -43,15 +43,16 @@ pnpm dev               # http://localhost:3000
 - Or use **Open demo workspace** on the marketing / login pages.
 - Demo opportunities are **`is_synthetic` / labeled** — never presented as live SAM.gov.
 
-## What works (Phase 1–2)
+## What works (Phase 1–3)
 
 - Local Dev Auth + multi-tenant orgs + onboarding + app shell
-- **Pipeline** (`/opportunities`) with stage counts, save/dismiss
-- **Discover** (`/opportunities/discover`) filters + search profiles + source connection states
-- **SAM.gov adapter**: auth header, pagination, retries/backoff, duplicate upsert, amendment/deadline events — **refuses live fetch without `SAM_GOV_API_KEY`**
-- Manual / invited opportunity create
-- Opportunity detail tabs: Overview, Documents, Requirements, Updates, Jobs
-- Document upload (PDF/DOCX/TXT) → local `data/uploads` → async parse/extract jobs (heuristic requirements when no AI key)
+- **Pipeline** / **Discover** + SAM.gov adapter (live only with API key) + search profiles
+- Opportunity detail: Overview, Documents, Requirements, **Matching**, **Go/No-Go**, Updates, Jobs
+- **Projects** CRUD + completeness scoring + archive/duplicate + CSV import → review queue
+- **People** CRUD + licenses/certs/expirations + resume import scaffold
+- **Firm profile** UEI/CAGE/SAM/certs/insurance/authorized reps (RBAC `firm.sensitive`)
+- Eligibility engine with explicit mandatory failures; structured match scores with explanations
+- Demo Northridge data labeled synthetic
 
 ## Blocked on credentials
 

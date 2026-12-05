@@ -17,6 +17,8 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { aiConfigured } from "@/lib/auth/config";
 import { OpportunityActions } from "@/components/opportunities/opportunity-actions";
 import { DocumentUploadForm } from "@/components/opportunities/document-upload-form";
+import { MatchPanel } from "@/components/library/match-panel";
+import { EligibilityPanel } from "@/components/library/eligibility-panel";
 
 async function DetailBody({
   id,
@@ -40,6 +42,8 @@ async function DetailBody({
     { key: "overview", label: "Overview" },
     { key: "documents", label: "Documents" },
     { key: "requirements", label: "Requirements" },
+    { key: "matching", label: "Matching" },
+    { key: "eligibility", label: "Go/No-Go" },
     { key: "events", label: "Updates" },
     { key: "jobs", label: "Jobs" },
   ] as const;
@@ -226,6 +230,14 @@ async function DetailBody({
             </ul>
           )}
         </div>
+      ) : null}
+
+      {active === "matching" ? (
+        <MatchPanel orgId={session.orgId} opportunityId={id} />
+      ) : null}
+
+      {active === "eligibility" ? (
+        <EligibilityPanel orgId={session.orgId} opportunityId={id} />
       ) : null}
 
       {active === "events" ? (

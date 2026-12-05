@@ -213,6 +213,7 @@ CREATE TABLE IF NOT EXISTS projects (
   org_id TEXT NOT NULL REFERENCES orgs(id) ON DELETE CASCADE,
   name TEXT NOT NULL,
   owner_client TEXT,
+  client_contact TEXT,
   location_city TEXT,
   location_state TEXT,
   completion_year INTEGER,
@@ -220,11 +221,18 @@ CREATE TABLE IF NOT EXISTS projects (
   firm_fee REAL,
   firm_role TEXT,
   typology TEXT,
+  owner_type TEXT,
+  square_footage REAL,
   disciplines TEXT,
   scope_summary TEXT,
   relevance_tags TEXT,
   sf330_profile_code TEXT,
   completeness_score REAL NOT NULL DEFAULT 0,
+  review_status TEXT NOT NULL DEFAULT 'verified',
+  import_source TEXT,
+  is_synthetic INTEGER NOT NULL DEFAULT 0,
+  archived_at TEXT,
+  duplicated_from_id TEXT,
   created_at TEXT NOT NULL DEFAULT (datetime('now')),
   updated_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
@@ -241,11 +249,78 @@ CREATE TABLE IF NOT EXISTS employees (
   years_experience REAL,
   years_with_firm REAL,
   licenses TEXT,
+  certifications TEXT,
   disciplines TEXT,
   resume_summary TEXT,
   education TEXT,
   employment_history TEXT,
-  is_active INTEGER NOT NULL DEFAULT 1
+  availability TEXT,
+  review_status TEXT NOT NULL DEFAULT 'verified',
+  import_source TEXT,
+  resume_import_status TEXT,
+  is_synthetic INTEGER NOT NULL DEFAULT 0,
+  is_active INTEGER NOT NULL DEFAULT 1,
+  archived_at TEXT,
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
+CREATE TABLE IF NOT EXISTS project_employees (
+  project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+  employee_id TEXT NOT NULL REFERENCES employees(id) ON DELETE CASCADE,
+  role_on_project TEXT,
+  UNIQUE(project_id, employee_id)
+);
+
+CREATE TABLE IF NOT EXISTS go_no_go_decisions (
+  id TEXT PRIMARY KEY,
+  org_id TEXT NOT NULL REFERENCES orgs(id) ON DELETE CASCADE,
+  opportunity_id TEXT NOT NULL REFERENCES opportunities(id) ON DELETE CASCADE,
+  decision TEXT NOT NULL,
+  scorecard TEXT NOT NULL,
+  rationale TEXT,
+  decided_by TEXT,
+  decided_at TEXT,
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
+CREATE TABLE IF NOT EXISTS match_runs (
+  id TEXT PRIMARY KEY,
+  org_id TEXT NOT NULL REFERENCES orgs(id) ON DELETE CASCADE,
+  opportunity_id TEXT NOT NULL REFERENCES opportunities(id) ON DELETE CASCADE,
+  status TEXT NOT NULL DEFAULT 'succeeded',
+  model_info TEXT,
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
+CREATE TABLE IF NOT EXISTS project_matches (
+  id TEXT PRIMARY KEY,
+  match_run_id TEXT NOT NULL REFERENCES match_runs(id) ON DELETE CASCADE,
+  project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+  score REAL NOT NULL,
+  explanation TEXT NOT NULL,
+  criteria_hits TEXT
+);
+
+CREATE TABLE IF NOT EXISTS employee_matches (
+  id TEXT PRIMARY KEY,
+  match_run_id TEXT NOT NULL REFERENCES match_runs(id) ON DELETE CASCADE,
+  employee_id TEXT NOT NULL REFERENCES employees(id) ON DELETE CASCADE,
+  score REAL NOT NULL,
+  explanation TEXT NOT NULL,
+  criteria_hits TEXT
+);
+
+CREATE TABLE IF NOT EXISTS import_review_items (
+  id TEXT PRIMARY KEY,
+  org_id TEXT NOT NULL REFERENCES orgs(id) ON DELETE CASCADE,
+  entity_type TEXT NOT NULL,
+  entity_id TEXT,
+  source TEXT NOT NULL,
+  status TEXT NOT NULL DEFAULT 'needs_review',
+  payload TEXT,
+  notes TEXT,
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
 
 CREATE TABLE IF NOT EXISTS applications (
@@ -320,6 +395,49 @@ db.exec(`UPDATE opportunities SET is_synthetic = 0 WHERE is_synthetic IS NULL`);
 db.exec(
   `UPDATE opportunities SET updated_at = COALESCE(updated_at, created_at, datetime('now')) WHERE updated_at IS NULL`,
 );
+
+const orgUpgrades: Array<[string, string]> = [
+  ["sam_registration_status", "sam_registration_status TEXT"],
+  ["sam_expiration", "sam_expiration TEXT"],
+  ["insurance", "insurance TEXT"],
+  ["authorized_reps", "authorized_reps TEXT"],
+  ["duns_legacy", "duns_legacy TEXT"],
+  ["legal_entity_type", "legal_entity_type TEXT"],
+  ["year_established", "year_established INTEGER"],
+  ["employee_count_band", "employee_count_band TEXT"],
+];
+for (const [name, ddl] of orgUpgrades) {
+  addColumnIfMissing(db, "orgs", name, ddl);
+}
+
+const projectUpgrades: Array<[string, string]> = [
+  ["client_contact", "client_contact TEXT"],
+  ["owner_type", "owner_type TEXT"],
+  ["square_footage", "square_footage REAL"],
+  ["review_status", "review_status TEXT DEFAULT 'verified'"],
+  ["import_source", "import_source TEXT"],
+  ["is_synthetic", "is_synthetic INTEGER DEFAULT 0"],
+  ["archived_at", "archived_at TEXT"],
+  ["duplicated_from_id", "duplicated_from_id TEXT"],
+];
+for (const [name, ddl] of projectUpgrades) {
+  addColumnIfMissing(db, "projects", name, ddl);
+}
+
+const employeeUpgrades: Array<[string, string]> = [
+  ["certifications", "certifications TEXT"],
+  ["availability", "availability TEXT"],
+  ["review_status", "review_status TEXT DEFAULT 'verified'"],
+  ["import_source", "import_source TEXT"],
+  ["resume_import_status", "resume_import_status TEXT"],
+  ["is_synthetic", "is_synthetic INTEGER DEFAULT 0"],
+  ["archived_at", "archived_at TEXT"],
+  ["created_at", "created_at TEXT"],
+  ["updated_at", "updated_at TEXT"],
+];
+for (const [name, ddl] of employeeUpgrades) {
+  addColumnIfMissing(db, "employees", name, ddl);
+}
 
 db.close();
 console.log(`Migrated SQLite database at ${dbPath}`);

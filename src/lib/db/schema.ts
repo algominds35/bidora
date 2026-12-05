@@ -17,9 +17,17 @@ export const orgs = sqliteTable("orgs", {
   brandDisplayName: text("brand_display_name"),
   uei: text("uei"),
   cageCode: text("cage_code"),
+  samRegistrationStatus: text("sam_registration_status"), // active | inactive | unknown
+  samExpiration: text("sam_expiration"),
   primaryNaics: text("primary_naics"), // JSON array string
-  certifications: text("certifications"), // JSON
+  certifications: text("certifications"), // JSON {dbe,wbe,...}
   disciplines: text("disciplines"), // JSON array string
+  insurance: text("insurance"), // JSON policies
+  authorizedReps: text("authorized_reps"), // JSON people allowed to sign
+  dunsLegacy: text("duns_legacy"),
+  legalEntityType: text("legal_entity_type"),
+  yearEstablished: integer("year_established"),
+  employeeCountBand: text("employee_count_band"),
   stripeCustomerId: text("stripe_customer_id"),
   planStatus: text("plan_status").notNull().default("trialing"),
   onboardingCompletedAt: text("onboarding_completed_at"),
@@ -279,6 +287,7 @@ export const projects = sqliteTable(
       .references(() => orgs.id, { onDelete: "cascade" }),
     name: text("name").notNull(),
     ownerClient: text("owner_client"),
+    clientContact: text("client_contact"),
     locationCity: text("location_city"),
     locationState: text("location_state"),
     completionYear: integer("completion_year"),
@@ -286,11 +295,20 @@ export const projects = sqliteTable(
     firmFee: real("firm_fee"),
     firmRole: text("firm_role"),
     typology: text("typology"),
+    ownerType: text("owner_type"), // federal | state | local | private
+    squareFootage: real("square_footage"),
     disciplines: text("disciplines"),
     scopeSummary: text("scope_summary"),
     relevanceTags: text("relevance_tags"),
     sf330ProfileCode: text("sf330_profile_code"),
     completenessScore: real("completeness_score").notNull().default(0),
+    reviewStatus: text("review_status").notNull().default("verified"), // verified | needs_review | imported
+    importSource: text("import_source"), // manual | csv | pdf | demo
+    isSynthetic: integer("is_synthetic", { mode: "boolean" })
+      .notNull()
+      .default(false),
+    archivedAt: text("archived_at"),
+    duplicatedFromId: text("duplicated_from_id"),
     createdAt: text("created_at")
       .notNull()
       .default(sql`(datetime('now'))`),
@@ -312,12 +330,116 @@ export const employees = sqliteTable("employees", {
   officeId: text("office_id"),
   yearsExperience: real("years_experience"),
   yearsWithFirm: real("years_with_firm"),
-  licenses: text("licenses"),
+  licenses: text("licenses"), // JSON [{state,type,number,expiresAt}]
+  certifications: text("certifications"), // JSON [{name,issuer,expiresAt}]
   disciplines: text("disciplines"),
   resumeSummary: text("resume_summary"),
   education: text("education"),
   employmentHistory: text("employment_history"),
+  availability: text("availability"), // available | limited | unavailable
+  reviewStatus: text("review_status").notNull().default("verified"),
+  importSource: text("import_source"),
+  resumeImportStatus: text("resume_import_status"), // none | queued | needs_review | ready
+  isSynthetic: integer("is_synthetic", { mode: "boolean" })
+    .notNull()
+    .default(false),
   isActive: integer("is_active", { mode: "boolean" }).notNull().default(true),
+  archivedAt: text("archived_at"),
+  createdAt: text("created_at")
+    .notNull()
+    .default(sql`(datetime('now'))`),
+  updatedAt: text("updated_at")
+    .notNull()
+    .default(sql`(datetime('now'))`),
+});
+
+export const projectEmployees = sqliteTable(
+  "project_employees",
+  {
+    projectId: text("project_id")
+      .notNull()
+      .references(() => projects.id, { onDelete: "cascade" }),
+    employeeId: text("employee_id")
+      .notNull()
+      .references(() => employees.id, { onDelete: "cascade" }),
+    roleOnProject: text("role_on_project"),
+  },
+  (t) => [uniqueIndex("project_employees_pk").on(t.projectId, t.employeeId)],
+);
+
+export const goNoGoDecisions = sqliteTable("go_no_go_decisions", {
+  id: text("id").primaryKey(),
+  orgId: text("org_id")
+    .notNull()
+    .references(() => orgs.id, { onDelete: "cascade" }),
+  opportunityId: text("opportunity_id")
+    .notNull()
+    .references(() => opportunities.id, { onDelete: "cascade" }),
+  decision: text("decision").notNull(), // go | no_go | defer | draft
+  scorecard: text("scorecard").notNull(), // JSON criteria results
+  rationale: text("rationale"),
+  decidedBy: text("decided_by"),
+  decidedAt: text("decided_at"),
+  createdAt: text("created_at")
+    .notNull()
+    .default(sql`(datetime('now'))`),
+});
+
+export const matchRuns = sqliteTable("match_runs", {
+  id: text("id").primaryKey(),
+  orgId: text("org_id")
+    .notNull()
+    .references(() => orgs.id, { onDelete: "cascade" }),
+  opportunityId: text("opportunity_id")
+    .notNull()
+    .references(() => opportunities.id, { onDelete: "cascade" }),
+  status: text("status").notNull().default("succeeded"),
+  modelInfo: text("model_info"), // JSON — keyword/structured vs semantic
+  createdAt: text("created_at")
+    .notNull()
+    .default(sql`(datetime('now'))`),
+});
+
+export const projectMatches = sqliteTable("project_matches", {
+  id: text("id").primaryKey(),
+  matchRunId: text("match_run_id")
+    .notNull()
+    .references(() => matchRuns.id, { onDelete: "cascade" }),
+  projectId: text("project_id")
+    .notNull()
+    .references(() => projects.id, { onDelete: "cascade" }),
+  score: real("score").notNull(),
+  explanation: text("explanation").notNull(),
+  criteriaHits: text("criteria_hits"), // JSON
+});
+
+export const employeeMatches = sqliteTable("employee_matches", {
+  id: text("id").primaryKey(),
+  matchRunId: text("match_run_id")
+    .notNull()
+    .references(() => matchRuns.id, { onDelete: "cascade" }),
+  employeeId: text("employee_id")
+    .notNull()
+    .references(() => employees.id, { onDelete: "cascade" }),
+  score: real("score").notNull(),
+  explanation: text("explanation").notNull(),
+  criteriaHits: text("criteria_hits"),
+});
+
+export const importReviewItems = sqliteTable("import_review_items", {
+  id: text("id").primaryKey(),
+  orgId: text("org_id")
+    .notNull()
+    .references(() => orgs.id, { onDelete: "cascade" }),
+  entityType: text("entity_type").notNull(), // project | employee | requirement
+  entityId: text("entity_id"),
+  source: text("source").notNull(), // csv | pdf | heuristic | ai
+  status: text("status").notNull().default("needs_review"),
+  payload: text("payload"),
+  notes: text("notes"),
+  createdAt: text("created_at")
+    .notNull()
+    .default(sql`(datetime('now'))`),
 });
 
 export const applications = sqliteTable("applications", {

@@ -51,7 +51,13 @@ export default async function SettingsPage() {
 
       <div className="flex flex-wrap gap-2 text-sm">
         <Link className="rounded-md bg-[var(--forest)] px-3 py-1.5 text-[var(--cloud)]" href="/settings">
+          Team
+        </Link>
+        <Link className="rounded-md px-3 py-1.5 hover:bg-[var(--forest)]/8" href="/settings/firm">
           Firm
+        </Link>
+        <Link className="rounded-md px-3 py-1.5 hover:bg-[var(--forest)]/8" href="/settings/review-queue">
+          Review queue
         </Link>
         <Link className="rounded-md px-3 py-1.5 hover:bg-[var(--forest)]/8" href="/settings/billing">
           Billing
