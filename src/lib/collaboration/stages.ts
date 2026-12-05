@@ -1,5 +1,4 @@
 import { eq } from "drizzle-orm";
-import { nanoid } from "nanoid";
 import { OPPORTUNITY_STAGES, STAGE_LABELS } from "@/lib/constants";
 import { db } from "@/lib/db";
 import { pipelineStages } from "@/lib/db/schema";
@@ -13,18 +12,23 @@ export function ensureDefaultPipelineStages(orgId: string) {
     .all();
   if (existing.length > 0) return existing;
 
-  OPPORTUNITY_STAGES.forEach((key, i) => {
-    db.insert(pipelineStages)
-      .values({
-        id: nanoid(),
-        orgId,
-        stageKey: key,
-        label: STAGE_LABELS[key],
-        sortOrder: i,
-        isActive: true,
-      })
-      .run();
-  });
+  for (const [i, key] of OPPORTUNITY_STAGES.entries()) {
+    try {
+      db.insert(pipelineStages)
+        .values({
+          // Deterministic per org+stage so concurrent cold starts don't collide
+          id: `stage_${orgId}_${key}`.slice(0, 64),
+          orgId,
+          stageKey: key,
+          label: STAGE_LABELS[key],
+          sortOrder: i,
+          isActive: true,
+        })
+        .run();
+    } catch {
+      // Race / FK: another request may have inserted, or org was just reconciled
+    }
+  }
 
   return db
     .select()

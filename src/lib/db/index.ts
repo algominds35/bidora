@@ -1,7 +1,11 @@
 import Database from "better-sqlite3";
 import { drizzle } from "drizzle-orm/better-sqlite3";
+import type { SessionPayload } from "@/lib/auth/session";
 import { resolveSqlitePath, runSqliteMigrate } from "./migrate";
-import { ensureMinimalDemoSeed } from "./vercel-bootstrap";
+import {
+  ensureMinimalDemoSeed,
+  reconcileSessionOrg,
+} from "./vercel-bootstrap";
 import * as schema from "./schema";
 
 const driver = (process.env.DATABASE_DRIVER || "sqlite").toLowerCase();
@@ -33,3 +37,8 @@ ensureMinimalDemoSeed(sqlite);
 export const db = drizzle(sqlite, { schema });
 export type Db = typeof db;
 export { schema, sqlitePath };
+
+/** Heal JWT org/member rows missing on this instance's /tmp SQLite. */
+export function reconcileDbSession(session: SessionPayload): void {
+  reconcileSessionOrg(sqlite, session);
+}
