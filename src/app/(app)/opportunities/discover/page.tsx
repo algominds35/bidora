@@ -75,7 +75,15 @@ async function DiscoverBody({
   if (source === "live") rows = rows.filter((r) => !r.isSynthetic);
   if (source === "demo") rows = rows.filter((r) => r.isSynthetic);
 
-  const failCounts = eligibilityFailCountsByOpportunity(session.orgId);
+  let failCounts: Record<string, number> = {};
+  try {
+    failCounts = eligibilityFailCountsByOpportunity(session.orgId);
+  } catch (err) {
+    console.error(
+      "[bidora] eligibilityFailCountsByOpportunity",
+      err instanceof Error ? err.message : err,
+    );
+  }
   const samReady = samGovConfigured();
   // Fit uses stored library score — same definition as Overview / Pipeline.
   const strongFit = rows.filter(
@@ -249,26 +257,28 @@ async function DiscoverBody({
           }
         />
       ) : (
-        <OpportunitiesTable
-          mode="discover"
-          showMatch={hasActiveFilters}
-          data={rows.map((r) => ({
-            id: r.id,
-            title: r.title,
-            agency: r.agency,
-            location: r.location,
-            stage: r.stage,
-            dueAt: r.dueAt,
-            fitScore: r.fitScore,
-            matchScore: r.matchScore,
-            sourceId: r.sourceId,
-            isSynthetic: Boolean(r.isSynthetic),
-            noticeType: r.noticeType,
-            externalId: r.externalId,
-            summary: r.summary,
-            eligibilityFailCount: failCounts[r.id] || 0,
-          }))}
-        />
+        <Suspense fallback={<Skeleton className="h-48 w-full" />}>
+          <OpportunitiesTable
+            mode="discover"
+            showMatch={hasActiveFilters}
+            data={rows.map((r) => ({
+              id: r.id,
+              title: r.title,
+              agency: r.agency,
+              location: r.location,
+              stage: r.stage,
+              dueAt: r.dueAt,
+              fitScore: r.fitScore,
+              matchScore: r.matchScore,
+              sourceId: r.sourceId,
+              isSynthetic: Boolean(r.isSynthetic),
+              noticeType: r.noticeType,
+              externalId: r.externalId,
+              summary: r.summary,
+              eligibilityFailCount: failCounts[r.id] || 0,
+            }))}
+          />
+        </Suspense>
       )}
     </div>
   );

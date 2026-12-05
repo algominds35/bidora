@@ -951,33 +951,78 @@ export function reconcileSessionOrg(
 
   if (org) {
     ensureDemoStages(sqlite, session.orgId);
+    ensureSessionUserAndMember(sqlite, session);
     return;
   }
 
   const now = new Date().toISOString();
-  sqlite
-    .prepare(
-      `INSERT OR IGNORE INTO orgs (
-        id, name, slug, brand_display_name, plan_status, is_demo,
-        onboarding_completed_at, created_at, updated_at, disciplines, certifications, primary_naics
-      ) VALUES (?, ?, ?, ?, 'trialing', 0, ?, ?, ?, '[]', '{}', '[]')`,
-    )
-    .run(
-      session.orgId,
-      session.orgName || "Workspace",
-      session.orgSlug || `org-${session.orgId.slice(0, 8)}`,
-      session.orgName || "Workspace",
-      now,
-      now,
-      now,
-    );
+  try {
+    sqlite
+      .prepare(
+        `INSERT OR IGNORE INTO orgs (
+          id, name, slug, brand_display_name, plan_status, is_demo,
+          onboarding_completed_at, created_at, updated_at, disciplines, certifications, primary_naics
+        ) VALUES (?, ?, ?, ?, 'trialing', 0, ?, ?, ?, '[]', '{}', '[]')`,
+      )
+      .run(
+        session.orgId,
+        session.orgName || "Workspace",
+        session.orgSlug || `org-${session.orgId.slice(0, 8)}`,
+        session.orgName || "Workspace",
+        now,
+        now,
+        now,
+      );
 
-  sqlite
-    .prepare(
-      `INSERT OR IGNORE INTO users (id, email, full_name, auth_provider, created_at)
-       VALUES (?, ?, ?, 'local', ?)`,
-    )
-    .run(session.userId, session.email, session.fullName, now);
+    ensureSessionUserAndMember(sqlite, session);
+    ensureDemoStages(sqlite, session.orgId);
+  } catch (err) {
+    // Never 500 the shell because /tmp reconcile raced — log and continue.
+    console.error(
+      "[bidora] reconcileSessionOrg failed",
+      err instanceof Error ? err.message : err,
+    );
+  }
+}
+
+/** Ensure JWT user/member rows exist on this instance without email UNIQUE crashes. */
+function ensureSessionUserAndMember(
+  sqlite: InstanceType<typeof Database>,
+  session: SessionPayload,
+): void {
+  if (!session.orgId || !session.userId) return;
+  const now = new Date().toISOString();
+
+  const byId = sqlite
+    .prepare("SELECT id FROM users WHERE id = ?")
+    .get(session.userId) as { id: string } | undefined;
+  if (!byId) {
+    const byEmail = sqlite
+      .prepare("SELECT id FROM users WHERE email = ?")
+      .get(session.email) as { id: string } | undefined;
+    if (byEmail && byEmail.id !== session.userId) {
+      // Email already bound to another row on this instance — keep that row;
+      // membership still attaches the JWT user id when possible.
+      sqlite
+        .prepare(
+          `INSERT OR IGNORE INTO users (id, email, full_name, auth_provider, created_at)
+           VALUES (?, ?, ?, 'local', ?)`,
+        )
+        .run(
+          session.userId,
+          `${session.userId}@reconcile.local`,
+          session.fullName,
+          now,
+        );
+    } else {
+      sqlite
+        .prepare(
+          `INSERT OR IGNORE INTO users (id, email, full_name, auth_provider, created_at)
+           VALUES (?, ?, ?, 'local', ?)`,
+        )
+        .run(session.userId, session.email, session.fullName, now);
+    }
+  }
 
   if (session.memberId) {
     sqlite
@@ -993,6 +1038,4 @@ export function reconcileSessionOrg(
         now,
       );
   }
-
-  ensureDemoStages(sqlite, session.orgId);
 }
