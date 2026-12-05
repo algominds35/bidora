@@ -113,8 +113,9 @@ export function AppSidebar({
                   title={item.label}
                   className={cn(
                     "flex items-center gap-2.5 rounded-md px-2 py-1.5 text-[13px] transition-colors",
+                    "relative",
                     active
-                      ? "bg-[var(--mint)] font-medium text-[var(--forest)]"
+                      ? "bg-white/12 font-medium text-white before:absolute before:inset-y-1 before:left-0 before:w-0.5 before:rounded-full before:bg-[var(--mint)] before:content-['']"
                       : "text-white/75 hover:bg-white/10 hover:text-white",
                     collapsed && "justify-center px-0",
                   )}
@@ -123,7 +124,7 @@ export function AppSidebar({
                     size={16}
                     className={cn(
                       "shrink-0",
-                      active ? "text-[var(--forest)]" : "text-white/55",
+                      active ? "text-[var(--mint)]" : "text-white/55",
                     )}
                   />
                   {!collapsed ? <span>{item.label}</span> : null}
@@ -149,14 +150,20 @@ export function AppSidebar({
                   href={item.href}
                   title={item.label}
                   className={cn(
-                    "flex items-center gap-2.5 rounded-md px-2 py-1.5 text-[13px] transition-colors",
+                    "relative flex items-center gap-2.5 rounded-md px-2 py-1.5 text-[13px] transition-colors",
                     active
-                      ? "bg-[var(--mint)] font-medium text-[var(--forest)]"
+                      ? "bg-white/12 font-medium text-white before:absolute before:inset-y-1 before:left-0 before:w-0.5 before:rounded-full before:bg-[var(--mint)] before:content-['']"
                       : "text-white/75 hover:bg-white/10 hover:text-white",
                     collapsed && "justify-center px-0",
                   )}
                 >
-                  <Icon size={16} className="shrink-0 opacity-70" />
+                  <Icon
+                    size={16}
+                    className={cn(
+                      "shrink-0",
+                      active ? "text-[var(--mint)]" : "opacity-70",
+                    )}
+                  />
                   {!collapsed ? <span>{item.label}</span> : null}
                 </Link>
               );

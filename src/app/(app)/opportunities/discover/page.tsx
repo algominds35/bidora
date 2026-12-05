@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { Suspense } from "react";
 import { redirect } from "next/navigation";
+import { Briefcase, Compass, Sparkles, Target } from "lucide-react";
 import { getSession } from "@/lib/auth/session";
 import {
   listDiscoverOpportunities,
@@ -13,9 +14,8 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { KpiCard } from "@/components/ui/kpi-card";
 import { aiConfigured, samGovConfigured } from "@/lib/auth/config";
-import { listAdapters } from "@/lib/integrations/procurement/registry";
 import { SyncSamForm } from "@/components/opportunities/sync-sam-form";
 
 async function DiscoverBody({
@@ -46,90 +46,121 @@ async function DiscoverBody({
       };
 
   const rows = listDiscoverOpportunities(session.orgId, filters);
-  const adapters = listAdapters();
   const samReady = samGovConfigured();
+  const strong = rows.filter(
+    (r) => (r.matchScore ?? r.fitScore ?? 0) >= 70,
+  ).length;
+  const synthetic = rows.filter((r) => r.isSynthetic).length;
 
   return (
-    <div className="space-y-6 animate-fade-up">
-      <div className="flex flex-wrap items-end justify-between gap-3">
+    <div className="space-y-3 animate-fade-up">
+      <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h1 className="text-3xl text-[var(--forest)]">
-            Discover opportunities
+          <h1 className="text-[1.25rem] font-semibold tracking-tight text-[var(--charcoal)]">
+            Discover Opportunities
           </h1>
-          <p className="mt-1 text-sm text-[var(--charcoal)]/65">
-            Filter org-scoped notices. Live SAM.gov ingest only runs with an API
-            key — synthetic demo rows stay labeled.
+          <p className="mt-0.5 text-[13px] text-[var(--muted)]">
+            Find and qualify notices for {session.orgName}. Live SAM.gov ingest
+            only with an API key — synthetic rows stay labeled.
           </p>
         </div>
-        <div className="flex gap-2">
+        <div className="flex items-center gap-1.5">
           <Link href="/opportunities/profiles">
-            <Button variant="outline">Manage profiles</Button>
+            <Button size="sm" variant="outline">
+              Saved searches
+            </Button>
           </Link>
           <Link href="/opportunities">
-            <Button variant="ghost">Back to pipeline</Button>
+            <Button size="sm" variant="outline">
+              Pipeline
+            </Button>
+          </Link>
+          <Link href="/opportunities/new">
+            <Button size="sm" className="gap-1.5">
+              <Compass size={14} />
+              Manual opportunity
+            </Button>
           </Link>
         </div>
       </div>
 
-      <div className="grid gap-4 lg:grid-cols-[1fr_280px]">
-        <Card>
-          <CardHeader>
-            <CardTitle className="text-base">Filters</CardTitle>
-            <CardDescription>
-              Keyword + structured match
-              {aiConfigured()
-                ? " · semantic hook pending embeddings (Phase 3)"
-                : " · AI/semantic unavailable without AI key"}
-            </CardDescription>
-          </CardHeader>
-          <CardContent>
-            <form className="grid gap-3 sm:grid-cols-4" method="get">
-              <Input name="q" placeholder="Keywords" defaultValue={q || ""} />
-              <Input name="state" placeholder="State (CO)" defaultValue={state || ""} />
-              <Input name="naics" placeholder="NAICS (541310)" defaultValue={naics || ""} />
-              <Button type="submit">Apply</Button>
-            </form>
-            {profiles.length > 0 ? (
-              <div className="mt-4 flex flex-wrap gap-2">
-                {profiles.map((p) => (
-                  <Link key={p.id} href={`/opportunities/discover?profile=${p.id}`}>
-                    <Badge variant={profileId === p.id ? "mint" : "outline"}>
-                      {p.name}
-                    </Badge>
-                  </Link>
-                ))}
-              </div>
-            ) : null}
-          </CardContent>
-        </Card>
+      <div className="flex flex-wrap gap-1 border-b border-[var(--border)] pb-0">
+        <span className="border-b-2 border-[var(--forest)] px-3 py-2 text-[13px] font-medium text-[var(--forest)]">
+          Opportunities
+        </span>
+        <Link
+          href="/opportunities/profiles"
+          className="px-3 py-2 text-[13px] text-[var(--muted)] hover:text-[var(--charcoal)]"
+        >
+          Saved Searches
+        </Link>
+      </div>
 
-        <Card>
-          <CardHeader>
-            <CardTitle className="text-base">Sources</CardTitle>
-          </CardHeader>
-          <CardContent className="space-y-3 text-sm">
-            {adapters.map((a) => (
-              <div key={a.id} className="flex items-center justify-between gap-2">
-                <span>{a.name}</span>
-                <Badge variant={a.configured ? "mint" : "warn"}>
-                  {a.configured ? "Connected" : "Setup needed"}
-                </Badge>
-              </div>
-            ))}
-            <div className="flex items-center justify-between gap-2">
-              <span>Manual / invited</span>
-              <Badge variant="mint">Available</Badge>
-            </div>
-            {!samReady ? (
-              <p className="text-xs text-[var(--charcoal)]/60">
-                Add <code>SAM_GOV_API_KEY</code> to fetch live notices. Until then,
-                Discover shows labeled synthetic + manual rows only.
-              </p>
-            ) : (
-              <SyncSamForm />
-            )}
-          </CardContent>
-        </Card>
+      <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-4">
+        <KpiCard
+          label="Total Opportunities"
+          value={String(rows.length)}
+          icon={Briefcase}
+        />
+        <KpiCard
+          label="Strong match"
+          value={String(strong)}
+          icon={Sparkles}
+          hint="Score ≥ 70"
+        />
+        <KpiCard
+          label="Synthetic / demo"
+          value={String(synthetic)}
+          icon={Target}
+        />
+        <KpiCard
+          label="SAM.gov"
+          value={samReady ? "Connected" : "Setup"}
+          icon={Compass}
+          hint={
+            aiConfigured()
+              ? "AI key present"
+              : "AI/semantic optional"
+          }
+        />
+      </div>
+
+      <div className="flex flex-wrap items-center gap-2 rounded-lg border border-[var(--border)] bg-[var(--surface)] px-2.5 py-2">
+        <form className="flex flex-1 flex-wrap items-center gap-2" method="get">
+          <Input
+            name="q"
+            placeholder="Keywords"
+            defaultValue={q || ""}
+            className="h-7 max-w-[180px]"
+          />
+          <Input
+            name="state"
+            placeholder="State"
+            defaultValue={state || ""}
+            className="h-7 max-w-[100px]"
+          />
+          <Input
+            name="naics"
+            placeholder="NAICS"
+            defaultValue={naics || ""}
+            className="h-7 max-w-[120px]"
+          />
+          <Button type="submit" size="sm">
+            Apply
+          </Button>
+        </form>
+        {profiles.map((p) => (
+          <Link key={p.id} href={`/opportunities/discover?profile=${p.id}`}>
+            <Badge variant={profileId === p.id ? "mint" : "outline"}>
+              {p.name}
+            </Badge>
+          </Link>
+        ))}
+        <div className="ml-auto">
+          {samReady ? <SyncSamForm /> : (
+            <Badge variant="warn">SAM key needed for live sync</Badge>
+          )}
+        </div>
       </div>
 
       {rows.length === 0 ? (
@@ -138,11 +169,11 @@ async function DiscoverBody({
           description={
             samReady
               ? "Try broader filters or run a SAM.gov sync."
-              : "No live SAM data without an API key. Open the demo workspace or create a manual opportunity."
+              : "No live SAM data without an API key. Create a manual opportunity or use demo rows."
           }
           action={
             <Link href="/opportunities/new">
-              <Button>Create manual opportunity</Button>
+              <Button size="sm">Create manual opportunity</Button>
             </Link>
           }
         />

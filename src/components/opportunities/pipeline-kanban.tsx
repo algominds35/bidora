@@ -19,7 +19,15 @@ import {
   verticalListSortingStrategy,
 } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
-import { Calendar, GripVertical, MapPin, X } from "lucide-react";
+import {
+  Building2,
+  Calendar,
+  DollarSign,
+  GripVertical,
+  MapPin,
+  MoreHorizontal,
+  X,
+} from "lucide-react";
 import { moveOpportunityStageById } from "@/lib/collaboration/actions";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -74,6 +82,13 @@ function qualificationLabel(card: KanbanCard) {
   return { label: "Unreviewed", tone: "muted" as const };
 }
 
+function formatValue(v: number | null) {
+  if (v == null || !Number.isFinite(v)) return null;
+  if (v >= 1_000_000) return `$${(v / 1_000_000).toFixed(1)}M (est.)`;
+  if (v >= 1_000) return `$${Math.round(v / 1_000)}K (est.)`;
+  return `$${Math.round(v)} (est.)`;
+}
+
 function CardBody({
   card,
   dragging,
@@ -84,7 +99,7 @@ function CardBody({
   onOpen?: () => void;
 }) {
   const due = formatDue(card.dueAt);
-  const qual = qualificationLabel(card);
+  const value = formatValue(card.estimatedValue);
   const source =
     card.sourceId === "sam_gov"
       ? "SAM.gov"
@@ -95,54 +110,67 @@ function CardBody({
   return (
     <div
       className={cn(
-        "rounded-md border border-[var(--border)] bg-[var(--surface)] p-2.5",
-        dragging && "border-[var(--forest)] shadow-sm",
+        "rounded-lg border border-[var(--border)] bg-[var(--surface)] p-3",
+        dragging && "border-[var(--forest)] ring-1 ring-[var(--forest)]/30",
       )}
     >
-      <div className="mb-1 flex items-start justify-between gap-1">
-        <button
-          type="button"
-          onClick={onOpen}
-          className="line-clamp-2 text-left text-[13px] font-medium leading-snug text-[var(--charcoal)] hover:text-[var(--forest)]"
-        >
-          {card.title}
-        </button>
-        <GripVertical
-          size={14}
-          className="mt-0.5 shrink-0 text-[var(--muted)] opacity-50"
-        />
+      <div className="mb-1.5 flex items-center justify-between gap-2 text-[10px] uppercase tracking-[0.06em] text-[var(--muted)]">
+        <span className="truncate font-medium">
+          {source}
+          {card.externalId ? ` · ${card.externalId}` : ""}
+        </span>
+        <span className="flex items-center gap-1 text-[var(--muted)]">
+          <GripVertical size={12} />
+          <MoreHorizontal size={12} />
+        </span>
       </div>
-      <p className="truncate text-[11px] text-[var(--muted)]">
-        {source}
-        {card.externalId ? ` · ${card.externalId}` : ""}
-      </p>
-      {card.agency ? (
-        <p className="mt-1.5 flex items-center gap-1 truncate text-[12px] text-[var(--muted)]">
-          <MapPin size={11} className="shrink-0" />
-          <span className="truncate">
-            {card.agency}
-            {card.location ? ` · ${card.location}` : ""}
-          </span>
-        </p>
-      ) : null}
-      <div className="mt-2 flex flex-wrap items-center gap-1">
+
+      <button
+        type="button"
+        onClick={onOpen}
+        className="line-clamp-2 text-left text-[13px] font-semibold leading-snug text-[var(--charcoal)] hover:text-[var(--forest)]"
+      >
+        {card.title}
+      </button>
+
+      <div className="mt-2 space-y-1 text-[12px] text-[var(--muted)]">
+        {card.agency ? (
+          <p className="flex items-center gap-1.5 truncate">
+            <Building2 size={12} className="shrink-0" />
+            <span className="truncate">{card.agency}</span>
+          </p>
+        ) : null}
+        {value ? (
+          <p className="flex items-center gap-1.5">
+            <DollarSign size={12} className="shrink-0" />
+            {value}
+          </p>
+        ) : null}
         {due ? (
-          <span className="inline-flex items-center gap-1 text-[11px] text-[var(--muted)]">
-            <Calendar size={11} />
+          <p className="flex items-center gap-1.5">
+            <Calendar size={12} className="shrink-0" />
             {due}
-          </span>
+          </p>
         ) : null}
-        <Badge variant={qual.tone}>{qual.label}</Badge>
-        {card.fitScore != null ? (
-          <Badge variant="outline">Fit {Math.round(card.fitScore)}%</Badge>
+        {card.location ? (
+          <p className="flex items-center gap-1.5 truncate">
+            <MapPin size={12} className="shrink-0" />
+            <span className="truncate">{card.location}</span>
+          </p>
         ) : null}
-        {card.isSynthetic ? <Badge variant="warn">Demo</Badge> : null}
       </div>
-      {card.ownerName ? (
-        <p className="mt-1.5 text-[11px] text-[var(--muted)]">
-          {card.ownerName}
-        </p>
-      ) : null}
+
+      <div className="mt-2.5 flex flex-wrap items-center gap-1">
+        {card.fitScore != null ? (
+          <Badge variant="mint">Fit {Math.round(card.fitScore)}%</Badge>
+        ) : (
+          <Badge variant="muted">No fit score</Badge>
+        )}
+        {card.isSynthetic ? <Badge variant="warn">Demo</Badge> : null}
+        {card.noticeType ? (
+          <Badge variant="outline">{card.noticeType}</Badge>
+        ) : null}
+      </div>
     </div>
   );
 }

@@ -2,7 +2,14 @@ import Link from "next/link";
 import { Suspense } from "react";
 import { redirect } from "next/navigation";
 import { eq } from "drizzle-orm";
-import { Plus, Search } from "lucide-react";
+import {
+  Briefcase,
+  Compass,
+  Plus,
+  Sparkles,
+  Target,
+  Trophy,
+} from "lucide-react";
 import { getSession } from "@/lib/auth/session";
 import {
   listPipelineOpportunities,
@@ -16,6 +23,7 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { KpiCard } from "@/components/ui/kpi-card";
 import { samGovConfigured } from "@/lib/auth/config";
 import { db } from "@/lib/db";
 import { orgMembers, users } from "@/lib/db/schema";
@@ -63,37 +71,37 @@ async function PipelineBody({
   ).length;
   const pursuits =
     (counts.pursuit || 0) + (counts.submitted || 0) + (counts.go || 0);
-
-  const kpis = [
-    { label: "Open", value: String(total) },
-    { label: "Strong fit", value: String(strongFit) },
-    { label: "Pursuits", value: String(pursuits) },
-    {
-      label: "SAM",
-      value: samGovConfigured() ? "Connected" : "Setup",
-    },
-  ];
+  const submitted = counts.submitted || 0;
+  const withValue = rows.filter(
+    (r) => r.estimatedValue != null && Number.isFinite(r.estimatedValue),
+  );
+  const valueSum = withValue.reduce(
+    (sum, r) => sum + (r.estimatedValue || 0),
+    0,
+  );
 
   return (
     <div className="space-y-3 animate-fade-up">
-      <div className="flex flex-wrap items-center justify-between gap-2">
+      <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h1 className="page-title">Pipeline</h1>
-          <p className="text-[13px] text-[var(--muted)]">
-            {session.orgName}
-            {session.isDemo ? " · Demo data" : ""}
+          <h1 className="text-[1.25rem] font-semibold tracking-tight text-[var(--charcoal)]">
+            Procurement Pipeline
+          </h1>
+          <p className="mt-0.5 max-w-xl text-[13px] text-[var(--muted)]">
+            Track and qualify opportunities for {session.orgName}
+            {session.isDemo ? " · Demo data" : ""}.
           </p>
         </div>
         <div className="flex items-center gap-1.5">
           {session.isDemo ? <Badge variant="warn">Demo data</Badge> : null}
           <Link href="/opportunities/discover">
-            <Button size="sm" variant="outline">
-              <Search size={14} />
-              Discover
+            <Button size="sm" className="gap-1.5">
+              <Compass size={14} />
+              Discover Opportunities
             </Button>
           </Link>
           <Link href="/opportunities/new">
-            <Button size="sm">
+            <Button size="sm" variant="outline" className="gap-1.5">
               <Plus size={14} />
               Manual
             </Button>
@@ -101,20 +109,41 @@ async function PipelineBody({
         </div>
       </div>
 
-      <div className="grid grid-cols-2 gap-2 md:grid-cols-4">
-        {kpis.map((k) => (
-          <div
-            key={k.label}
-            className="flex h-14 items-center justify-between overflow-hidden rounded-md border border-[var(--border)] bg-[var(--surface)] px-3"
-          >
-            <span className="relative pl-2 text-[12px] text-[var(--muted)] before:absolute before:left-0 before:top-1/2 before:h-3 before:w-0.5 before:-translate-y-1/2 before:rounded-full before:bg-[var(--forest)] before:content-['']">
-              {k.label}
-            </span>
-            <span className="text-sm font-semibold tabular-nums text-[var(--forest)]">
-              {k.value}
-            </span>
-          </div>
-        ))}
+      <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-5">
+        <KpiCard
+          label="Total Opportunities"
+          value={String(total)}
+          icon={Briefcase}
+        />
+        <KpiCard
+          label="Strong fit"
+          value={String(strongFit)}
+          icon={Sparkles}
+          hint="Fit ≥ 70"
+        />
+        <KpiCard
+          label="Est. value"
+          value={
+            withValue.length === 0
+              ? "—"
+              : valueSum >= 1_000_000
+                ? `$${(valueSum / 1_000_000).toFixed(1)}M`
+                : `$${Math.round(valueSum).toLocaleString()}`
+          }
+          icon={Target}
+          hint={
+            withValue.length === 0
+              ? "No estimates on cards"
+              : `${withValue.length} with value`
+          }
+        />
+        <KpiCard label="Active pursuits" value={String(pursuits)} icon={Target} />
+        <KpiCard
+          label="Submitted"
+          value={String(submitted)}
+          icon={Trophy}
+          hint={samGovConfigured() ? "SAM connected" : "SAM setup"}
+        />
       </div>
 
       <PipelineToolbar view={view} q={q || ""} />
@@ -187,8 +216,8 @@ export default async function OpportunitiesPage({
     <Suspense
       fallback={
         <div className="space-y-3">
-          <Skeleton className="h-8 w-40" />
-          <Skeleton className="h-14 w-full" />
+          <Skeleton className="h-8 w-56" />
+          <Skeleton className="h-20 w-full" />
           <Skeleton className="h-64 w-full" />
         </div>
       }
