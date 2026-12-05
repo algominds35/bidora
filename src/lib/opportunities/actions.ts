@@ -74,6 +74,32 @@ export async function saveOpportunityToPipeline(
   const session = await requireOrgSession();
   authorize(session, "content.edit");
 
+  const safeStage = OPPORTUNITY_STAGES.includes(stage as (typeof OPPORTUNITY_STAGES)[number])
+    ? stage
+    : "triage";
+
+  const {
+    neonOpportunitiesEnabled,
+    saveNeonOpportunityToPipeline,
+  } = await import("@/lib/db/neon-opportunities");
+
+  let savedSomewhere = false;
+
+  if (neonOpportunitiesEnabled()) {
+    try {
+      savedSomewhere = await saveNeonOpportunityToPipeline(
+        session.orgId,
+        opportunityId,
+        { stage: safeStage, ownerMemberId: session.memberId },
+      );
+    } catch (err) {
+      console.error(
+        "[bidora] neon save to pipeline failed",
+        err instanceof Error ? err.message : err,
+      );
+    }
+  }
+
   const row = db
     .select()
     .from(opportunities)
@@ -84,24 +110,30 @@ export async function saveOpportunityToPipeline(
       ),
     )
     .get();
-  if (!row) return { error: "Opportunity not found." };
 
-  const safeStage = OPPORTUNITY_STAGES.includes(stage as (typeof OPPORTUNITY_STAGES)[number])
-    ? stage
-    : "triage";
+  if (row) {
+    db.update(opportunities)
+      .set({
+        stage: safeStage,
+        savedAt: new Date().toISOString(),
+        dismissedAt: null,
+        ownerMemberId: session.memberId,
+        updatedAt: new Date().toISOString(),
+      })
+      .where(eq(opportunities.id, opportunityId))
+      .run();
+    savedSomewhere = true;
+  }
 
-  db.update(opportunities)
-    .set({
-      stage: safeStage,
-      savedAt: new Date().toISOString(),
-      dismissedAt: null,
-      ownerMemberId: session.memberId,
-      updatedAt: new Date().toISOString(),
-    })
-    .where(eq(opportunities.id, opportunityId))
-    .run();
+  if (!savedSomewhere) {
+    return {
+      error:
+        "Could not save that notice (it may only exist on another server). Sync SAM.gov again, then Save.",
+    };
+  }
 
   revalidatePath("/opportunities");
+  revalidatePath("/opportunities/discover");
   revalidatePath(`/opportunities/${opportunityId}`);
   return { ok: true, message: "Saved to pipeline." };
 }
@@ -112,18 +144,36 @@ export async function dismissOpportunity(
   const session = await requireOrgSession();
   authorize(session, "content.edit");
 
-  db.update(opportunities)
-    .set({
-      dismissedAt: new Date().toISOString(),
-      updatedAt: new Date().toISOString(),
-    })
-    .where(
-      and(
-        eq(opportunities.id, opportunityId),
-        eq(opportunities.orgId, session.orgId),
-      ),
-    )
-    .run();
+  const { neonOpportunitiesEnabled, dismissNeonOpportunity } = await import(
+    "@/lib/db/neon-opportunities"
+  );
+  if (neonOpportunitiesEnabled()) {
+    try {
+      await dismissNeonOpportunity(session.orgId, opportunityId);
+    } catch (err) {
+      console.error(
+        "[bidora] neon dismiss failed",
+        err instanceof Error ? err.message : err,
+      );
+    }
+  }
+
+  try {
+    db.update(opportunities)
+      .set({
+        dismissedAt: new Date().toISOString(),
+        updatedAt: new Date().toISOString(),
+      })
+      .where(
+        and(
+          eq(opportunities.id, opportunityId),
+          eq(opportunities.orgId, session.orgId),
+        ),
+      )
+      .run();
+  } catch {
+    /* SQLite instance may not have the row */
+  }
 
   revalidatePath("/opportunities");
   revalidatePath("/opportunities/discover");
@@ -141,17 +191,36 @@ export async function updateOpportunityStage(
     return { error: "Invalid stage." };
   }
 
-  db.update(opportunities)
-    .set({ stage, updatedAt: new Date().toISOString() })
-    .where(
-      and(
-        eq(opportunities.id, opportunityId),
-        eq(opportunities.orgId, session.orgId),
-      ),
-    )
-    .run();
+  const { neonOpportunitiesEnabled, updateNeonOpportunityStage } = await import(
+    "@/lib/db/neon-opportunities"
+  );
+  if (neonOpportunitiesEnabled()) {
+    try {
+      await updateNeonOpportunityStage(session.orgId, opportunityId, stage);
+    } catch (err) {
+      console.error(
+        "[bidora] neon stage update failed",
+        err instanceof Error ? err.message : err,
+      );
+    }
+  }
+
+  try {
+    db.update(opportunities)
+      .set({ stage, updatedAt: new Date().toISOString() })
+      .where(
+        and(
+          eq(opportunities.id, opportunityId),
+          eq(opportunities.orgId, session.orgId),
+        ),
+      )
+      .run();
+  } catch {
+    /* SQLite instance may not have the row */
+  }
 
   revalidatePath("/opportunities");
+  revalidatePath("/opportunities/discover");
   revalidatePath(`/opportunities/${opportunityId}`);
   revalidatePath("/overview");
   return { ok: true };

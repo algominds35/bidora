@@ -27,6 +27,7 @@ export type NeonOpportunityRow = {
   estimatedValue: number | null;
   summary: string | null;
   stage: string;
+  ownerMemberId: string | null;
   fitScore: number | null;
   noticeType: string | null;
   solicitationNumber: string | null;
@@ -46,9 +47,16 @@ function postgresUrl(): string | null {
   return null;
 }
 
-/** True when Sync/Discover should prefer Neon over /tmp SQLite. */
+/**
+ * Prefer Neon for opportunity Sync/Discover/Save/Pipeline whenever a Postgres
+ * DATABASE_URL is set. DRIVER=postgres still marks full cutover preference, but
+ * forgetting it must not leave Save on /tmp SQLite while Sync wrote Neon (or
+ * the reverse across Vercel instances).
+ */
 export function neonOpportunitiesEnabled(): boolean {
-  return prefersPostgresDriver() && neonConfigured();
+  if (!neonConfigured()) return false;
+  // Prefer explicit cutover flag; still use Neon on Vercel when URL alone is set.
+  return prefersPostgresDriver() || process.env.VERCEL === "1";
 }
 
 function sqlClient() {
@@ -75,6 +83,8 @@ function mapRow(r: Record<string, unknown>): NeonOpportunityRow {
       r.estimated_value != null ? Number(r.estimated_value) : null,
     summary: r.summary != null ? String(r.summary) : null,
     stage: String(r.stage || "new"),
+    ownerMemberId:
+      r.owner_member_id != null ? String(r.owner_member_id) : null,
     fitScore: r.fit_score != null ? Number(r.fit_score) : null,
     noticeType: r.notice_type != null ? String(r.notice_type) : null,
     solicitationNumber:
@@ -196,4 +206,58 @@ export async function upsertNeonOpportunityForOrg(
     )
   `;
   return { id, created: true, duplicate: false };
+}
+
+/** Mark a notice as saved into the BD pipeline (Triage by default). */
+export async function saveNeonOpportunityToPipeline(
+  orgId: string,
+  opportunityId: string,
+  opts: { stage: string; ownerMemberId: string | null },
+): Promise<boolean> {
+  const sql = sqlClient();
+  const now = new Date().toISOString();
+  const updated = await sql`
+    update opportunities set
+      stage = ${opts.stage},
+      saved_at = ${now},
+      dismissed_at = null,
+      owner_member_id = ${opts.ownerMemberId},
+      updated_at = ${now}
+    where id = ${opportunityId} and org_id = ${orgId}
+    returning id
+  `;
+  return Array.isArray(updated) && updated.length > 0;
+}
+
+export async function dismissNeonOpportunity(
+  orgId: string,
+  opportunityId: string,
+): Promise<boolean> {
+  const sql = sqlClient();
+  const now = new Date().toISOString();
+  const updated = await sql`
+    update opportunities set
+      dismissed_at = ${now},
+      updated_at = ${now}
+    where id = ${opportunityId} and org_id = ${orgId}
+    returning id
+  `;
+  return Array.isArray(updated) && updated.length > 0;
+}
+
+export async function updateNeonOpportunityStage(
+  orgId: string,
+  opportunityId: string,
+  stage: string,
+): Promise<boolean> {
+  const sql = sqlClient();
+  const now = new Date().toISOString();
+  const updated = await sql`
+    update opportunities set
+      stage = ${stage},
+      updated_at = ${now}
+    where id = ${opportunityId} and org_id = ${orgId}
+    returning id
+  `;
+  return Array.isArray(updated) && updated.length > 0;
 }
