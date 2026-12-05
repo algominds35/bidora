@@ -46,15 +46,29 @@ Copy `.env.example` → `.env.local` (or platform secrets).
 | `RESEND_API_KEY` / `EMAIL_FROM` | no | for invites | Outbox blocked without |
 | `SMTP_HOST` / `SMTP_USER` / `SMTP_PASS` | no | alt email | Resend preferred |
 
-## 4. SQLite → Postgres path
+## 4. Vercel today (easiest) vs durable Postgres
 
-1. Provision Postgres; set `DATABASE_DRIVER=postgres` and `DATABASE_URL=postgresql://...`.
-2. Replace SQLite Drizzle client in `src/lib/db` with `drizzle-orm/node-postgres` (or Neon serverless) — schema in `src/lib/db/schema.ts` is already Postgres-oriented in `DATABASE_SCHEMA.md`.
-3. Run migrations with `drizzle-kit` against Postgres; **enable RLS** per `SECURITY.md` (SQLite cannot enforce RLS).
-4. Migrate files from `data/uploads` and `data/exports` to private object storage with `org/{org_id}/...` prefixes.
-5. Re-seed only non-production; never copy demo synthetic rows into customer tenants.
+### 4a. Easiest now (no Supabase Auth required)
 
-Until that cutover, treat SQLite as **single-node local/dev** only.
+On Vercel, Bidora auto-uses **`/tmp/bidora.sqlite`** and bootstraps a minimal demo user on cold start (`demo@bidora.local` / `demo-password-123`).
+
+- You do **not** need Supabase Auth for this.
+- Data in `/tmp` can reset when serverless instances recycle — fine for demos, not durable multi-user production.
+- Keep `SAM_GOV_API_KEY` and `OPENAI_API_KEY` in Vercel env; leave `DATABASE_DRIVER` unset (sqlite).
+
+### 4b. Durable path (Neon **or** Supabase **Postgres**)
+
+Supabase is optional. If you use it, you only need its **Postgres connection string** (Auth can stay Local Dev Auth).
+
+1. Create a free DB: [Neon](https://neon.tech) or Supabase → Project Settings → Database → URI.
+2. In Vercel → Environment Variables:
+   - `DATABASE_URL` = `postgresql://...` (use the pooled URI when offered)
+   - Later: `DATABASE_DRIVER=postgres` once the Postgres driver PR is merged
+3. Redeploy.
+4. Enable RLS per `SECURITY.md` when on shared Postgres.
+5. Move uploads/exports from local disk to object storage for multi-instance.
+
+Until the Postgres driver cutover ships, production remains on the Vercel `/tmp` SQLite bootstrap.
 
 ## 5. Credentials checklist (honest states)
 
