@@ -7,6 +7,30 @@ import { syncSamGovSearch } from "@/lib/opportunities/actions";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 
+const COOLDOWN_KEY = "bidora_sam_sync_cooldown_until";
+const COOLDOWN_MS = 3 * 60 * 1000;
+
+function readCooldownRemaining(): number {
+  if (typeof window === "undefined") return 0;
+  try {
+    const until = Number(window.localStorage.getItem(COOLDOWN_KEY) || 0);
+    return Math.max(0, until - Date.now());
+  } catch {
+    return 0;
+  }
+}
+
+function startCooldown() {
+  try {
+    window.localStorage.setItem(
+      COOLDOWN_KEY,
+      String(Date.now() + COOLDOWN_MS),
+    );
+  } catch {
+    /* ignore */
+  }
+}
+
 export function SyncSamForm({
   compact = false,
   defaultKeywords = "architecture engineering A/E",
@@ -17,12 +41,28 @@ export function SyncSamForm({
   const router = useRouter();
   const [state, action, pending] = useActionState(syncSamGovSearch, {});
   const [stuckHint, setStuckHint] = useState(false);
+  const [cooldownMs, setCooldownMs] = useState(0);
+
+  useEffect(() => {
+    setCooldownMs(readCooldownRemaining());
+    const id = window.setInterval(() => {
+      setCooldownMs(readCooldownRemaining());
+    }, 1000);
+    return () => window.clearInterval(id);
+  }, []);
 
   useEffect(() => {
     if (state.ok) {
       router.refresh();
     }
   }, [state.ok, router]);
+
+  useEffect(() => {
+    if (state.error && /429|rate limit/i.test(state.error)) {
+      startCooldown();
+      setCooldownMs(COOLDOWN_MS);
+    }
+  }, [state.error]);
 
   useEffect(() => {
     if (!pending) {
@@ -32,6 +72,10 @@ export function SyncSamForm({
     const t = window.setTimeout(() => setStuckHint(true), 35_000);
     return () => window.clearTimeout(t);
   }, [pending]);
+
+  const coolingDown = cooldownMs > 0;
+  const cooldownSec = Math.ceil(cooldownMs / 1000);
+  const disabled = pending || coolingDown;
 
   return (
     <form
@@ -47,19 +91,29 @@ export function SyncSamForm({
         placeholder="SAM keywords"
         defaultValue={defaultKeywords}
         className={compact ? "h-8 max-w-[220px]" : "h-8"}
+        disabled={disabled}
       />
-      <Button type="submit" size="sm" disabled={pending}>
-        {pending ? "Syncing…" : "Sync SAM.gov"}
+      <Button type="submit" size="sm" disabled={disabled}>
+        {pending
+          ? "Syncing…"
+          : coolingDown
+            ? `Wait ${cooldownSec}s`
+            : "Sync SAM.gov"}
       </Button>
       {pending ? (
         <p className="basis-full text-[11px] text-[var(--muted)]">
-          Usually finishes in under a minute. Don’t click again.
+          Usually under a minute. Don’t click again.
+        </p>
+      ) : null}
+      {coolingDown ? (
+        <p className="basis-full text-xs text-amber-800" role="status">
+          SAM.gov asked us to slow down. Sync unlocks in {cooldownSec}s — this
+          is normal for their public API, not a Bidora outage.
         </p>
       ) : null}
       {stuckHint ? (
         <p className="basis-full text-xs text-amber-800" role="status">
-          Still Syncing… — SAM.gov is probably rate-limiting. Refresh this page,
-          wait 2–3 minutes, then Sync once.
+          Still Syncing… — refresh the page, wait a few minutes, then try once.
         </p>
       ) : null}
       {state.error ? (
