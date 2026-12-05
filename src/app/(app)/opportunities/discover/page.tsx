@@ -20,6 +20,9 @@ import { aiConfigured, samGovConfigured } from "@/lib/auth/config";
 import { SyncSamForm } from "@/components/opportunities/sync-sam-form";
 import { UsFlag } from "@/components/ui/us-flag";
 
+/** Allow SAM sync server actions enough time without hanging forever. */
+export const maxDuration = 60;
+
 const US_STATES = [
   "AL","AK","AZ","AR","CA","CO","CT","DE","FL","GA","HI","ID","IL","IN","IA",
   "KS","KY","LA","ME","MD","MA","MI","MN","MS","MO","MT","NE","NV","NH","NJ",

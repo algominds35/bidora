@@ -299,11 +299,20 @@ export async function syncSamGovSearch(
       "[bidora] syncSamGovSearch",
       err instanceof Error ? err.message : err,
     );
+    const msg = err instanceof Error ? err.message : "";
+    if (msg === "FORBIDDEN") {
+      return { error: "You do not have permission to sync SAM.gov." };
+    }
+    if (/abort|timeout|429|rate limit/i.test(msg)) {
+      return {
+        error:
+          msg ||
+          "Sync timed out or SAM.gov rate-limited. Refresh, wait 2–3 minutes, then Sync once.",
+      };
+    }
     return {
       error:
-        err instanceof Error && err.message === "FORBIDDEN"
-          ? "You do not have permission to sync SAM.gov."
-          : "SAM.gov sync failed on this server instance. Click Sync again — if it keeps failing, use Enter demo workspace or set Neon DATABASE_URL.",
+        "SAM.gov sync failed. Refresh the page, wait a bit, then Sync once. If Neon is set, check Settings → Integrations.",
     };
   }
 }

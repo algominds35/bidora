@@ -10,8 +10,12 @@ const SAM_BASE =
   "https://api.sam.gov/opportunities/v2/search";
 
 const DEFAULT_LIMIT = 25;
-/** SAM.gov public API rate-limits aggressively — wait longer on 429. */
-const MAX_RETRIES = 4;
+/**
+ * Keep retries short — Vercel server actions + the Sync button hang if we
+ * sleep for minutes on SAM 429s. Prefer a fast honest error over a stuck UI.
+ */
+const MAX_RETRIES = 2;
+const FETCH_TIMEOUT_MS = 20_000;
 
 function sleep(ms: number) {
   return new Promise((r) => setTimeout(r, ms));
@@ -22,18 +26,15 @@ function retryAfterMs(res: Response, attempt: number): number {
   if (header) {
     const asInt = Number(header);
     if (Number.isFinite(asInt) && asInt > 0) {
-      return Math.min(asInt * 1000, 60000);
-    }
-    const asDate = Date.parse(header);
-    if (Number.isFinite(asDate)) {
-      return Math.min(Math.max(asDate - Date.now(), 1000), 60000);
+      // Cap hard so Sync never waits more than a few seconds per attempt
+      return Math.min(asInt * 1000, 3000);
     }
   }
-  // 429: 5s, 10s, 20s, 40s — give the SAM quota time to recover
+  // 429: one short pause only — then fail with a clear message
   if (res.status === 429) {
-    return Math.min(5000 * 2 ** attempt, 45000);
+    return Math.min(1500 * (attempt + 1), 3000);
   }
-  return Math.min(2000 * 2 ** attempt, 15000);
+  return Math.min(1000 * 2 ** attempt, 4000);
 }
 
 export function samGovApiKey(): string | null {
@@ -159,16 +160,34 @@ export async function fetchSamPage(
     );
   }
 
-  const res = await fetch(`${SAM_BASE}?${params.toString()}`, {
-    method: "GET",
-    headers: {
-      Accept: "application/json",
-      "X-Api-Key": apiKey,
-    },
-    cache: "no-store",
-  });
+  let res: Response;
+  try {
+    res = await fetch(`${SAM_BASE}?${params.toString()}`, {
+      method: "GET",
+      headers: {
+        Accept: "application/json",
+        "X-Api-Key": apiKey,
+      },
+      cache: "no-store",
+      signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
+    });
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : String(err);
+    if (/abort|timeout/i.test(msg)) {
+      throw new Error(
+        "SAM.gov timed out. Wait a minute, then click Sync once — do not leave Syncing… running.",
+      );
+    }
+    throw err;
+  }
 
   if (res.status === 429 || res.status >= 500) {
+    // Fail fast on 429 after at most one short retry — long sleeps freeze the Sync button.
+    if (res.status === 429 && attempt >= 1) {
+      throw new Error(
+        "SAM.gov rate limit (HTTP 429). Refresh the page, wait 2–3 minutes, then click Sync once.",
+      );
+    }
     if (attempt < MAX_RETRIES) {
       await sleep(retryAfterMs(res, attempt));
       const next = await fetchSamPage(apiKey, query, attempt + 1);
@@ -180,7 +199,7 @@ export async function fetchSamPage(
     }
     if (res.status === 429) {
       throw new Error(
-        "SAM.gov rate limit (HTTP 429). Wait about 1–2 minutes, then click Sync SAM.gov again — do not spam Sync.",
+        "SAM.gov rate limit (HTTP 429). Refresh the page, wait 2–3 minutes, then click Sync once.",
       );
     }
     throw new Error(

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { useActionState } from "react";
 import { useRouter } from "next/navigation";
 import { syncSamGovSearch } from "@/lib/opportunities/actions";
@@ -16,12 +16,22 @@ export function SyncSamForm({
 }) {
   const router = useRouter();
   const [state, action, pending] = useActionState(syncSamGovSearch, {});
+  const [stuckHint, setStuckHint] = useState(false);
 
   useEffect(() => {
     if (state.ok) {
       router.refresh();
     }
   }, [state.ok, router]);
+
+  useEffect(() => {
+    if (!pending) {
+      setStuckHint(false);
+      return;
+    }
+    const t = window.setTimeout(() => setStuckHint(true), 35_000);
+    return () => window.clearTimeout(t);
+  }, [pending]);
 
   return (
     <form
@@ -41,6 +51,17 @@ export function SyncSamForm({
       <Button type="submit" size="sm" disabled={pending}>
         {pending ? "Syncing…" : "Sync SAM.gov"}
       </Button>
+      {pending ? (
+        <p className="basis-full text-[11px] text-[var(--muted)]">
+          Usually finishes in under a minute. Don’t click again.
+        </p>
+      ) : null}
+      {stuckHint ? (
+        <p className="basis-full text-xs text-amber-800" role="status">
+          Still Syncing… — SAM.gov is probably rate-limiting. Refresh this page,
+          wait 2–3 minutes, then Sync once.
+        </p>
+      ) : null}
       {state.error ? (
         <p className="basis-full text-xs text-red-700" role="alert">
           {state.error}
