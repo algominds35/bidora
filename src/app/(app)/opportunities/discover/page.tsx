@@ -8,6 +8,7 @@ import {
   listSearchProfiles,
   profileToFilters,
 } from "@/lib/queries/opportunities";
+import { eligibilityFailCountsByOpportunity } from "@/lib/queries/library";
 import { OpportunitiesTable } from "@/components/opportunities/opportunities-table";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -17,6 +18,21 @@ import { Input } from "@/components/ui/input";
 import { KpiCard } from "@/components/ui/kpi-card";
 import { aiConfigured, samGovConfigured } from "@/lib/auth/config";
 import { SyncSamForm } from "@/components/opportunities/sync-sam-form";
+import { UsFlag } from "@/components/ui/us-flag";
+
+const US_STATES = [
+  "AL","AK","AZ","AR","CA","CO","CT","DE","FL","GA","HI","ID","IL","IN","IA",
+  "KS","KY","LA","ME","MD","MA","MI","MN","MS","MO","MT","NE","NV","NH","NJ",
+  "NM","NY","NC","ND","OH","OK","OR","PA","RI","SC","SD","TN","TX","UT","VT",
+  "VA","WA","WV","WI","WY","DC",
+];
+
+const NAICS_PRESETS = [
+  { value: "541310", label: "541310 — Architectural Services" },
+  { value: "541330", label: "541330 — Engineering Services" },
+  { value: "541320", label: "541320 — Landscape Architectural" },
+  { value: "236220", label: "236220 — Commercial Building Construction" },
+];
 
 async function DiscoverBody({
   searchParams,
@@ -31,26 +47,46 @@ async function DiscoverBody({
   const q = typeof sp.q === "string" ? sp.q : undefined;
   const state = typeof sp.state === "string" ? sp.state : undefined;
   const naics = typeof sp.naics === "string" ? sp.naics : undefined;
+  const source = typeof sp.source === "string" ? sp.source : undefined;
 
   const profiles = listSearchProfiles(session.orgId);
   const activeProfile = profileId
     ? profiles.find((p) => p.id === profileId)
     : undefined;
 
+  const hasActiveFilters = Boolean(
+    activeProfile ||
+      (q && q.trim()) ||
+      (state && state.trim()) ||
+      (naics && naics.trim()),
+  );
+
   const filters = activeProfile
     ? profileToFilters(activeProfile)
     : {
         keywords: q,
         states: state ? [state.toUpperCase()] : [],
-        naics: naics ? naics.split(",").map((s) => s.trim()).filter(Boolean) : [],
+        naics: naics
+          ? naics.split(",").map((s) => s.trim()).filter(Boolean)
+          : [],
       };
 
-  const rows = listDiscoverOpportunities(session.orgId, filters);
+  let rows = listDiscoverOpportunities(session.orgId, filters);
+  if (source === "live") rows = rows.filter((r) => !r.isSynthetic);
+  if (source === "demo") rows = rows.filter((r) => r.isSynthetic);
+
+  const failCounts = eligibilityFailCountsByOpportunity(session.orgId);
   const samReady = samGovConfigured();
-  const strong = rows.filter(
-    (r) => (r.matchScore ?? r.fitScore ?? 0) >= 70,
+  // Fit uses stored library score — same definition as Overview / Pipeline.
+  const strongFit = rows.filter(
+    (r) => r.fitScore != null && r.fitScore >= 70,
   ).length;
+  // Match uses profile/filter score — only meaningful with active filters.
+  const strongMatch = hasActiveFilters
+    ? rows.filter((r) => (r.matchScore ?? 0) >= 70).length
+    : null;
   const synthetic = rows.filter((r) => r.isSynthetic).length;
+  const live = rows.filter((r) => !r.isSynthetic).length;
 
   return (
     <div className="space-y-3 animate-fade-up">
@@ -60,8 +96,11 @@ async function DiscoverBody({
             Discover Opportunities
           </h1>
           <p className="mt-0.5 text-[13px] text-[var(--muted)]">
-            Find and qualify notices for {session.orgName}. Live SAM.gov ingest
-            only with an API key — synthetic rows stay labeled.
+            Find and qualify notices for {session.orgName}.{" "}
+            <span className="inline-flex items-center gap-1">
+              <UsFlag /> SAM.gov
+            </span>{" "}
+            live ingest only with an API key — synthetic rows stay labeled.
           </p>
         </div>
         <div className="flex items-center gap-1.5">
@@ -84,67 +123,97 @@ async function DiscoverBody({
         </div>
       </div>
 
-      <div className="flex flex-wrap gap-1 border-b border-[var(--border)] pb-0">
-        <span className="border-b-2 border-[var(--forest)] px-3 py-2 text-[13px] font-medium text-[var(--forest)]">
-          Opportunities
-        </span>
-        <Link
-          href="/opportunities/profiles"
-          className="px-3 py-2 text-[13px] text-[var(--muted)] hover:text-[var(--charcoal)]"
-        >
-          Saved Searches
-        </Link>
-      </div>
-
       <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-4">
         <KpiCard
           label="Total Opportunities"
           value={String(rows.length)}
           icon={Briefcase}
+          hint={`${live} live · ${synthetic} demo`}
         />
         <KpiCard
-          label="Strong match"
-          value={String(strong)}
+          label="Strong fit"
+          value={String(strongFit)}
           icon={Sparkles}
-          hint="Score ≥ 70"
+          hint="Stored Fit ≥ 70 (same as Pipeline)"
         />
         <KpiCard
-          label="Synthetic / demo"
-          value={String(synthetic)}
+          label={hasActiveFilters ? "Strong match" : "Live notices"}
+          value={
+            hasActiveFilters ? String(strongMatch ?? 0) : String(live)
+          }
           icon={Target}
+          hint={
+            hasActiveFilters
+              ? "Profile/filter Match ≥ 70"
+              : "Non-synthetic records"
+          }
         />
         <KpiCard
           label="SAM.gov"
           value={samReady ? "Connected" : "Setup"}
           icon={Compass}
           hint={
-            aiConfigured()
-              ? "AI key present"
-              : "AI/semantic optional"
+            aiConfigured() ? "AI key present" : "AI/semantic optional"
           }
         />
       </div>
 
+      <p className="text-[11px] text-[var(--muted)]">
+        Scoring: <strong className="text-[var(--charcoal)]">Fit</strong> is the
+        stored library/project match on the opportunity record (Overview &amp;
+        Pipeline).{" "}
+        <strong className="text-[var(--charcoal)]">Match</strong> is the Discover
+        profile/filter keyword score and appears only when filters or a saved
+        search are active.
+      </p>
+
       <div className="flex flex-wrap items-center gap-2 rounded-lg border border-[var(--border)] bg-[var(--surface)] px-2.5 py-2">
         <form className="flex flex-1 flex-wrap items-center gap-2" method="get">
+          {profileId ? (
+            <input type="hidden" name="profile" value={profileId} />
+          ) : null}
           <Input
             name="q"
             placeholder="Keywords"
             defaultValue={q || ""}
-            className="h-7 max-w-[180px]"
+            className="h-8 max-w-[160px]"
           />
-          <Input
+          <select
             name="state"
-            placeholder="State"
             defaultValue={state || ""}
-            className="h-7 max-w-[100px]"
-          />
-          <Input
+            className="h-8 rounded-md border border-[var(--border)] bg-[var(--surface)] px-2 text-[13px] text-[var(--charcoal)]"
+            aria-label="State filter"
+          >
+            <option value="">All states</option>
+            {US_STATES.map((s) => (
+              <option key={s} value={s}>
+                {s}
+              </option>
+            ))}
+          </select>
+          <select
             name="naics"
-            placeholder="NAICS"
             defaultValue={naics || ""}
-            className="h-7 max-w-[120px]"
-          />
+            className="h-8 max-w-[220px] rounded-md border border-[var(--border)] bg-[var(--surface)] px-2 text-[13px] text-[var(--charcoal)]"
+            aria-label="NAICS filter"
+          >
+            <option value="">All NAICS</option>
+            {NAICS_PRESETS.map((n) => (
+              <option key={n.value} value={n.value}>
+                {n.label}
+              </option>
+            ))}
+          </select>
+          <select
+            name="source"
+            defaultValue={source || ""}
+            className="h-8 rounded-md border border-[var(--border)] bg-[var(--surface)] px-2 text-[13px] text-[var(--charcoal)]"
+            aria-label="Source filter"
+          >
+            <option value="">All sources</option>
+            <option value="live">Live only</option>
+            <option value="demo">Demo / synthetic</option>
+          </select>
           <Button type="submit" size="sm">
             Apply
           </Button>
@@ -156,8 +225,10 @@ async function DiscoverBody({
             </Badge>
           </Link>
         ))}
-        <div className="ml-auto">
-          {samReady ? <SyncSamForm /> : (
+        <div className="ml-auto flex items-center gap-2">
+          {samReady ? (
+            <SyncSamForm />
+          ) : (
             <Badge variant="warn">SAM key needed for live sync</Badge>
           )}
         </div>
@@ -180,6 +251,7 @@ async function DiscoverBody({
       ) : (
         <OpportunitiesTable
           mode="discover"
+          showMatch={hasActiveFilters}
           data={rows.map((r) => ({
             id: r.id,
             title: r.title,
@@ -192,6 +264,9 @@ async function DiscoverBody({
             sourceId: r.sourceId,
             isSynthetic: Boolean(r.isSynthetic),
             noticeType: r.noticeType,
+            externalId: r.externalId,
+            summary: r.summary,
+            eligibilityFailCount: failCounts[r.id] || 0,
           }))}
         />
       )}

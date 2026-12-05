@@ -25,6 +25,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { KpiCard } from "@/components/ui/kpi-card";
 import { samGovConfigured } from "@/lib/auth/config";
+import { eligibilityFailCountsByOpportunity } from "@/lib/queries/library";
 import { db } from "@/lib/db";
 import { orgMembers, users } from "@/lib/db/schema";
 
@@ -64,6 +65,7 @@ async function PipelineBody({
     .where(eq(orgMembers.orgId, session.orgId))
     .all();
   const memberName = Object.fromEntries(members.map((m) => [m.id, m.fullName]));
+  const failCounts = eligibilityFailCountsByOpportunity(session.orgId);
 
   const total = rows.length;
   const strongFit = rows.filter(
@@ -119,7 +121,7 @@ async function PipelineBody({
           label="Strong fit"
           value={String(strongFit)}
           icon={Sparkles}
-          hint="Fit ≥ 70"
+          hint="Stored Fit ≥ 70"
         />
         <KpiCard
           label="Est. value"
@@ -176,6 +178,9 @@ async function PipelineBody({
             sourceId: r.sourceId,
             isSynthetic: r.isSynthetic,
             noticeType: r.noticeType,
+            externalId: r.externalId,
+            summary: r.summary,
+            eligibilityFailCount: failCounts[r.id] || 0,
           }))}
         />
       ) : (

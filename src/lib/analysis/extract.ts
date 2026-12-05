@@ -123,5 +123,108 @@ export type ExtractionMode = "heuristic" | "ai_pending" | "ai";
 
 /** Honest mode label for jobs / UI. */
 export function resolveExtractionMode(aiKeysPresent: boolean): ExtractionMode {
-  return aiKeysPresent ? "ai_pending" : "heuristic";
+  return aiKeysPresent ? "ai" : "heuristic";
+}
+
+function citationExistsInSource(citation: string, source: string): boolean {
+  const needle = citation.trim().slice(0, 48).toLowerCase();
+  if (needle.length < 12) return false;
+  return source.toLowerCase().includes(needle);
+}
+
+/**
+ * Live OpenAI extraction. Every returned requirement must cite a span that
+ * appears in the source text — otherwise we drop it (never invent).
+ */
+export async function extractRequirementsOpenAI(
+  text: string,
+): Promise<{
+  requirements: ExtractedRequirement[];
+  model: string | null;
+  error?: string;
+}> {
+  const key = process.env.OPENAI_API_KEY?.trim();
+  if (!key) {
+    return { requirements: [], model: null, error: "OPENAI_API_KEY missing" };
+  }
+
+  const clipped = text.slice(0, 14000);
+  try {
+    const res = await fetch("https://api.openai.com/v1/chat/completions", {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${key}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        model: "gpt-4o-mini",
+        temperature: 0.1,
+        response_format: { type: "json_object" },
+        messages: [
+          {
+            role: "system",
+            content:
+              "Extract US A/E procurement requirements from solicitation text. Return JSON {\"requirements\":[{\"category\",\"label\",\"detail\",\"isKnockout\",\"citationText\",\"confidence\"}]}. citationText MUST be a verbatim substring from the source. Never invent licenses, scores, or qualifications. Categories: eligibility|evaluation|personnel|past_performance|submission|set_aside|other.",
+          },
+          {
+            role: "user",
+            content: clipped,
+          },
+        ],
+      }),
+    });
+    if (!res.ok) {
+      const body = await res.text().catch(() => "");
+      return {
+        requirements: [],
+        model: null,
+        error: `OpenAI HTTP ${res.status}: ${body.slice(0, 200)}`,
+      };
+    }
+    const data = (await res.json()) as {
+      choices?: Array<{ message?: { content?: string } }>;
+      model?: string;
+    };
+    const raw = data.choices?.[0]?.message?.content || "{}";
+    let parsed: { requirements?: unknown[] } = {};
+    try {
+      parsed = JSON.parse(raw) as { requirements?: unknown[] };
+    } catch {
+      return {
+        requirements: [],
+        model: data.model || "gpt-4o-mini",
+        error: "OpenAI returned non-JSON content",
+      };
+    }
+    const out: ExtractedRequirement[] = [];
+    for (const item of parsed.requirements || []) {
+      if (!item || typeof item !== "object") continue;
+      const r = item as Record<string, unknown>;
+      const citationText = String(r.citationText || "").trim();
+      const detail = String(r.detail || "").trim();
+      if (!citationText || !detail) continue;
+      if (!citationExistsInSource(citationText, text)) continue;
+      pushUnique(out, {
+        category: String(r.category || "other").slice(0, 40),
+        label: String(r.label || detail).slice(0, 90),
+        detail: detail.slice(0, 420),
+        isKnockout: Boolean(r.isKnockout),
+        citationText: citationText.slice(0, 240),
+        confidence: Math.min(
+          0.92,
+          Math.max(0.55, Number(r.confidence) || 0.7),
+        ),
+      });
+    }
+    return {
+      requirements: out,
+      model: data.model || "gpt-4o-mini",
+    };
+  } catch (err) {
+    return {
+      requirements: [],
+      model: null,
+      error: err instanceof Error ? err.message : "OpenAI extract failed",
+    };
+  }
 }

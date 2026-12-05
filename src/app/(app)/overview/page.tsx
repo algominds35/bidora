@@ -14,7 +14,12 @@ import {
 } from "lucide-react";
 import { getSession } from "@/lib/auth/session";
 import { getDashboardStats } from "@/lib/queries/dashboard";
-import { STAGE_LABELS, type OpportunityStage } from "@/lib/constants";
+import {
+  STAGE_LABELS,
+  stagesInWorkflowOrder,
+  type OpportunityStage,
+} from "@/lib/constants";
+import { ScoreBadge } from "@/components/ui/score-badge";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -288,21 +293,7 @@ async function DashboardBody() {
                                 : "—"}
                             </td>
                             <td className="px-3 py-2.5">
-                              {o.fitScore != null ? (
-                                <Badge
-                                  variant={
-                                    o.fitScore >= 70
-                                      ? "mint"
-                                      : o.fitScore >= 50
-                                        ? "warn"
-                                        : "muted"
-                                  }
-                                >
-                                  Fit {Math.round(o.fitScore)}%
-                                </Badge>
-                              ) : (
-                                <span className="text-[var(--muted)]">—</span>
-                              )}
+                              <ScoreBadge score={o.fitScore} kind="fit" />
                             </td>
                             <td className="px-3 py-2.5">
                               <Badge variant="muted">
@@ -333,17 +324,15 @@ async function DashboardBody() {
                 {Object.keys(stats.byStage).length === 0 ? (
                   <p className="text-[13px] text-[var(--muted)]">No stages yet</p>
                 ) : (
-                  Object.entries(stats.byStage).map(([stage, count]) => {
+                  stagesInWorkflowOrder(stats.byStage).map(({ key, label, count }) => {
                     const max = Math.max(
                       ...Object.values(stats.byStage),
                       1,
                     );
                     return (
-                      <div key={stage} className="space-y-1">
+                      <div key={key} className="space-y-1">
                         <div className="flex items-center justify-between text-[13px]">
-                          <span className="text-[var(--charcoal)]">
-                            {STAGE_LABELS[stage as OpportunityStage] || stage}
-                          </span>
+                          <span className="text-[var(--charcoal)]">{label}</span>
                           <span className="font-semibold tabular-nums text-[var(--forest)]">
                             {count}
                           </span>

@@ -1,7 +1,8 @@
 "use client";
 
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import Link from "next/link";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import {
   createColumnHelper,
   flexRender,
@@ -10,9 +11,15 @@ import {
   useReactTable,
   type SortingState,
 } from "@tanstack/react-table";
+import { X } from "lucide-react";
 import { STAGE_LABELS, type OpportunityStage } from "@/lib/constants";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import {
+  EligibilityFailBadge,
+  ScoreBadge,
+} from "@/components/ui/score-badge";
+import { SourceLabel } from "@/components/ui/source-label";
 import {
   dismissOpportunity,
   saveOpportunityToPipeline,
@@ -31,6 +38,9 @@ export type OpportunityRow = {
   sourceId: string;
   isSynthetic?: boolean;
   noticeType?: string | null;
+  externalId?: string | null;
+  summary?: string | null;
+  eligibilityFailCount?: number;
 };
 
 const columnHelper = createColumnHelper<OpportunityRow>();
@@ -38,12 +48,37 @@ const columnHelper = createColumnHelper<OpportunityRow>();
 export function OpportunitiesTable({
   data,
   mode = "pipeline",
+  showMatch = false,
 }: {
   data: OpportunityRow[];
   mode?: "pipeline" | "discover";
+  /** When true, show profile Match column (Discover with active filters). */
+  showMatch?: boolean;
 }) {
   const [sorting, setSorting] = useState<SortingState>([]);
   const [selected, setSelected] = useState<Record<string, boolean>>({});
+  const router = useRouter();
+  const pathname = usePathname();
+  const searchParams = useSearchParams();
+  const selectedId = searchParams.get("selected");
+
+  const selectedRow = useMemo(
+    () => data.find((r) => r.id === selectedId) || null,
+    [data, selectedId],
+  );
+
+  function openRow(id: string) {
+    const params = new URLSearchParams(searchParams.toString());
+    params.set("selected", id);
+    router.replace(`${pathname}?${params.toString()}`, { scroll: false });
+  }
+
+  function clearSelected() {
+    const params = new URLSearchParams(searchParams.toString());
+    params.delete("selected");
+    const qs = params.toString();
+    router.replace(qs ? `${pathname}?${qs}` : pathname, { scroll: false });
+  }
 
   const columns = [
     columnHelper.display({
@@ -67,30 +102,41 @@ export function OpportunitiesTable({
     columnHelper.accessor("title", {
       header: "Opportunity",
       cell: (info) => (
-        <div className="min-w-[220px]">
-          <Link
-            href={`/opportunities/${info.row.original.id}`}
-            className="font-medium text-[var(--charcoal)] hover:text-[var(--forest)]"
+        <div className="min-w-[200px] max-w-[320px]">
+          <button
+            type="button"
+            onClick={() => openRow(info.row.original.id)}
+            className="line-clamp-1 text-left font-medium text-[var(--charcoal)] hover:text-[var(--forest)]"
           >
             {info.getValue()}
-          </Link>
-          <p className="mt-0.5 text-[11px] text-[var(--muted)]">
-            {info.row.original.sourceId}
-            {info.row.original.isSynthetic ? " · demo" : ""}
-          </p>
+          </button>
+          <div className="mt-0.5 text-[var(--muted)]">
+            <SourceLabel
+              sourceId={info.row.original.sourceId}
+              externalId={info.row.original.externalId}
+              compact
+            />
+            {info.row.original.isSynthetic ? (
+              <span className="ml-1 text-[10px] text-amber-700">· demo</span>
+            ) : null}
+          </div>
         </div>
       ),
     }),
     columnHelper.accessor("agency", {
       header: "Agency",
       cell: (info) => (
-        <span className="text-[var(--muted)]">{info.getValue() || "—"}</span>
+        <span className="line-clamp-1 max-w-[140px] text-[var(--muted)]">
+          {info.getValue() || "—"}
+        </span>
       ),
     }),
     columnHelper.accessor("location", {
       header: "Location",
       cell: (info) => (
-        <span className="text-[var(--muted)]">{info.getValue() || "—"}</span>
+        <span className="line-clamp-1 max-w-[100px] text-[var(--muted)]">
+          {info.getValue() || "—"}
+        </span>
       ),
     }),
     columnHelper.accessor("stage", {
@@ -109,25 +155,30 @@ export function OpportunitiesTable({
               timeZone: "Europe/Paris",
               month: "short",
               day: "numeric",
-              year: "numeric",
             })
           : "—",
     }),
     columnHelper.display({
-      id: "score",
-      header: mode === "discover" ? "Match" : "Fit",
-      cell: (info) => {
-        const v =
-          mode === "discover"
-            ? info.row.original.matchScore
-            : info.row.original.fitScore;
-        return v != null ? (
-          <span className="tabular-nums text-[var(--charcoal)]">{v}%</span>
-        ) : (
-          <span className="text-[var(--muted)]">—</span>
-        );
-      },
+      id: "fit",
+      header: "Fit",
+      cell: (info) => (
+        <ScoreBadge score={info.row.original.fitScore} kind="fit" />
+      ),
     }),
+    ...(showMatch
+      ? [
+          columnHelper.display({
+            id: "match",
+            header: "Match",
+            cell: (info: { row: { original: OpportunityRow } }) => (
+              <ScoreBadge
+                score={info.row.original.matchScore}
+                kind="match"
+              />
+            ),
+          }),
+        ]
+      : []),
     columnHelper.display({
       id: "flags",
       header: "Flags",
@@ -135,10 +186,15 @@ export function OpportunitiesTable({
         <div className="flex flex-wrap gap-1">
           {info.row.original.isSynthetic ? (
             <Badge variant="warn">Demo</Badge>
-          ) : null}
+          ) : (
+            <Badge variant="success">Live</Badge>
+          )}
           {info.row.original.noticeType ? (
             <Badge variant="outline">{info.row.original.noticeType}</Badge>
           ) : null}
+          <EligibilityFailBadge
+            count={info.row.original.eligibilityFailCount || 0}
+          />
         </div>
       ),
     }),
@@ -147,7 +203,7 @@ export function OpportunitiesTable({
           columnHelper.display({
             id: "actions",
             header: "",
-            cell: (info) => (
+            cell: (info: { row: { original: OpportunityRow } }) => (
               <div className="flex justify-end gap-1">
                 <Button
                   size="sm"
@@ -189,67 +245,160 @@ export function OpportunitiesTable({
   const selectedCount = Object.values(selected).filter(Boolean).length;
 
   return (
-    <div className="relative overflow-hidden rounded-lg border border-[var(--border)] bg-[var(--surface)]">
-      <div className="overflow-x-auto">
-        <table className="w-full min-w-[860px] border-collapse text-left text-[13px]">
-          <thead>
-            {table.getHeaderGroups().map((hg) => (
-              <tr
-                key={hg.id}
-                className="border-b border-[var(--border)] bg-[var(--cloud)]"
-              >
-                {hg.headers.map((header) => (
-                  <th
-                    key={header.id}
-                    className="px-3 py-2 text-[11px] font-medium uppercase tracking-[0.04em] text-[var(--muted)]"
-                  >
-                    {header.isPlaceholder ? null : (
-                      <button
-                        type="button"
-                        className={cn(
-                          header.column.getCanSort() &&
-                            "cursor-pointer hover:text-[var(--charcoal)]",
-                        )}
-                        onClick={header.column.getToggleSortingHandler()}
-                      >
-                        {flexRender(
-                          header.column.columnDef.header,
-                          header.getContext(),
-                        )}
-                      </button>
-                    )}
-                  </th>
-                ))}
-              </tr>
-            ))}
-          </thead>
-          <tbody>
-            {table.getRowModel().rows.map((row) => (
-              <tr
-                key={row.id}
-                className={cn(
-                  "border-b border-[var(--border)] last:border-0",
-                  selected[row.original.id]
-                    ? "bg-[var(--mint)]/50"
-                    : "hover:bg-[var(--cloud)]",
-                )}
-              >
-                {row.getVisibleCells().map((cell) => (
-                  <td key={cell.id} className="px-3 py-2 align-middle">
-                    {flexRender(cell.column.columnDef.cell, cell.getContext())}
-                  </td>
-                ))}
-              </tr>
-            ))}
-          </tbody>
-        </table>
+    <div className="flex max-w-full overflow-hidden rounded-lg border border-[var(--border)] bg-[var(--surface)]">
+      <div className="min-w-0 flex-1 overflow-hidden">
+        <div className="overflow-x-auto">
+          <table className="w-full min-w-[760px] border-collapse text-left text-[12px]">
+            <thead>
+              {table.getHeaderGroups().map((hg) => (
+                <tr
+                  key={hg.id}
+                  className="border-b border-[var(--border)] bg-[var(--cloud)]"
+                >
+                  {hg.headers.map((header) => (
+                    <th
+                      key={header.id}
+                      className="px-2.5 py-1.5 text-[10px] font-medium uppercase tracking-[0.04em] text-[var(--muted)]"
+                    >
+                      {header.isPlaceholder ? null : (
+                        <button
+                          type="button"
+                          className={cn(
+                            header.column.getCanSort() &&
+                              "cursor-pointer hover:text-[var(--charcoal)]",
+                          )}
+                          onClick={header.column.getToggleSortingHandler()}
+                        >
+                          {flexRender(
+                            header.column.columnDef.header,
+                            header.getContext(),
+                          )}
+                        </button>
+                      )}
+                    </th>
+                  ))}
+                </tr>
+              ))}
+            </thead>
+            <tbody>
+              {table.getRowModel().rows.map((row) => (
+                <tr
+                  key={row.id}
+                  className={cn(
+                    "border-b border-[var(--border)] last:border-0",
+                    selectedId === row.original.id
+                      ? "bg-[var(--mint)]/40"
+                      : selected[row.original.id]
+                        ? "bg-[var(--mint)]/50"
+                        : "hover:bg-[var(--cloud)]",
+                  )}
+                >
+                  {row.getVisibleCells().map((cell) => (
+                    <td key={cell.id} className="px-2.5 py-1.5 align-middle">
+                      {flexRender(
+                        cell.column.columnDef.cell,
+                        cell.getContext(),
+                      )}
+                    </td>
+                  ))}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+        <div className="flex items-center justify-between border-t border-[var(--border)] px-3 py-1.5 text-[11px] text-[var(--muted)]">
+          <span>
+            {data.length} {data.length === 1 ? "row" : "rows"}
+            {selectedCount > 0 ? ` · ${selectedCount} selected` : ""}
+            {showMatch
+              ? " · Fit = stored library score · Match = active profile filters"
+              : " · Fit = stored library score"}
+          </span>
+        </div>
       </div>
-      <div className="flex items-center justify-between border-t border-[var(--border)] px-3 py-2 text-[12px] text-[var(--muted)]">
-        <span>
-          {data.length} {data.length === 1 ? "row" : "rows"}
-          {selectedCount > 0 ? ` · ${selectedCount} selected` : ""}
-        </span>
-      </div>
+
+      {selectedRow ? (
+        <aside className="flex w-full max-w-[320px] shrink-0 flex-col border-l border-[var(--border)] bg-[var(--surface)]">
+          <div className="flex items-start justify-between gap-2 border-b border-[var(--border)] px-3 py-2.5">
+            <div className="min-w-0">
+              <p className="text-[10px] font-medium uppercase tracking-[0.06em] text-[var(--muted)]">
+                Opportunity detail
+              </p>
+              <h2 className="mt-1 text-[13px] font-semibold leading-snug text-[var(--charcoal)]">
+                {selectedRow.title}
+              </h2>
+            </div>
+            <button
+              type="button"
+              onClick={clearSelected}
+              className="rounded-md p-1 text-[var(--muted)] hover:bg-[var(--cloud)]"
+              aria-label="Close panel"
+            >
+              <X size={16} />
+            </button>
+          </div>
+          <div className="flex-1 space-y-3 overflow-y-auto px-3 py-3 text-[12px]">
+            <div className="flex flex-wrap gap-1">
+              <ScoreBadge score={selectedRow.fitScore} kind="fit" />
+              {showMatch ? (
+                <ScoreBadge score={selectedRow.matchScore} kind="match" />
+              ) : null}
+              {selectedRow.isSynthetic ? (
+                <Badge variant="warn">Synthetic Demo</Badge>
+              ) : (
+                <Badge variant="success">Live record</Badge>
+              )}
+              <EligibilityFailBadge
+                count={selectedRow.eligibilityFailCount || 0}
+              />
+            </div>
+            <dl className="space-y-2">
+              <div>
+                <dt className="text-[10px] text-[var(--muted)]">Agency</dt>
+                <dd>{selectedRow.agency || "—"}</dd>
+              </div>
+              <div>
+                <dt className="text-[10px] text-[var(--muted)]">Location</dt>
+                <dd>{selectedRow.location || "—"}</dd>
+              </div>
+              <div>
+                <dt className="text-[10px] text-[var(--muted)]">Source</dt>
+                <dd>
+                  <SourceLabel
+                    sourceId={selectedRow.sourceId}
+                    externalId={selectedRow.externalId}
+                  />
+                </dd>
+              </div>
+              <div>
+                <dt className="text-[10px] text-[var(--muted)]">Stage</dt>
+                <dd>
+                  {STAGE_LABELS[selectedRow.stage as OpportunityStage] ||
+                    selectedRow.stage}
+                </dd>
+              </div>
+            </dl>
+            {selectedRow.summary ? (
+              <p className="line-clamp-8 leading-relaxed text-[var(--muted)]">
+                {selectedRow.summary}
+              </p>
+            ) : null}
+            {(selectedRow.eligibilityFailCount || 0) > 0 ? (
+              <div className="rounded-md border border-rose-200 bg-rose-50 px-2.5 py-2 text-[11px] text-rose-900">
+                Mandatory eligibility blockers are recorded on this opportunity.
+                Open the full record → Go/No-Go for the explicit failure list.
+              </div>
+            ) : null}
+          </div>
+          <div className="border-t border-[var(--border)] p-2.5">
+            <Link href={`/opportunities/${selectedRow.id}`}>
+              <Button className="w-full" size="sm">
+                Open full opportunity
+              </Button>
+            </Link>
+          </div>
+        </aside>
+      ) : null}
     </div>
   );
 }

@@ -2,6 +2,13 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { getSession } from "@/lib/auth/session";
 import { integrationStatus } from "@/lib/auth/config";
+import { evaluateProductionGates } from "@/lib/auth/production";
+import { getDatabaseRuntimeInfo } from "@/lib/db";
+import {
+  ensureNeonSchema,
+  neonConfigured,
+  probeNeonConnection,
+} from "@/lib/db/neon";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 
@@ -9,6 +16,25 @@ export default async function IntegrationsPage() {
   const session = await getSession();
   if (!session?.orgId) redirect("/onboarding");
   const status = integrationStatus();
+  const gates = evaluateProductionGates();
+  const runtime = getDatabaseRuntimeInfo();
+
+  let neonDetail =
+    "Set DATABASE_URL=postgresql://… (Neon) in Vercel for durable production";
+  let neonOk = false;
+  if (neonConfigured()) {
+    const probe = await probeNeonConnection();
+    neonOk = probe.ok;
+    neonDetail = probe.ok
+      ? `${probe.detail} · ${probe.host || "host ok"} · ${probe.latencyMs}ms`
+      : probe.detail;
+    if (probe.ok) {
+      const schema = await ensureNeonSchema();
+      neonDetail += schema.ok
+        ? ` · ${schema.detail}`
+        : ` · schema: ${schema.detail}`;
+    }
+  }
 
   const rows = [
     {
@@ -44,7 +70,7 @@ export default async function IntegrationsPage() {
     {
       name: "AI extraction / assistant",
       detail: status.ai
-        ? "OPENAI_API_KEY or ANTHROPIC_API_KEY present"
+        ? "OPENAI_API_KEY or ANTHROPIC_API_KEY present — live OpenAI extract/assistant enabled"
         : "No AI key — assistant uses retrieval answers with citations; ingest stays heuristic",
       ok: status.ai,
     },
@@ -56,22 +82,30 @@ export default async function IntegrationsPage() {
       ok: status.email,
     },
     {
-      name: "Database",
-      detail:
-        "SQLite local fallback (Docker/Postgres unavailable on this VM). Schema mirrors DATABASE_SCHEMA.md.",
+      name: "Database (query path)",
+      detail: runtime.note,
       ok: true,
       label: "SQLite",
+    },
+    {
+      name: "Neon Postgres (durable)",
+      detail: neonDetail,
+      ok: neonOk,
+      label: neonOk ? "Reachable" : neonConfigured() ? "Error" : "Setup needed",
     },
   ];
 
   return (
     <div className="space-y-6 animate-fade-up">
       <div>
-        <h1 className="text-3xl text-[var(--forest)]">
+        <h1 className="text-[1.25rem] font-semibold tracking-tight text-[var(--charcoal)]">
           Integrations
         </h1>
-        <p className="mt-1 text-sm text-[var(--charcoal)]/65">
-          Real connection states — no fake connected toggles.
+        <p className="mt-0.5 text-[13px] text-[var(--muted)]">
+          Real connection states — no fake connected toggles. Production gates:{" "}
+          <Badge variant={gates.level === "ready" ? "success" : "warn"}>
+            {gates.level}
+          </Badge>
         </p>
       </div>
 
@@ -86,6 +120,29 @@ export default async function IntegrationsPage() {
           Integrations
         </Link>
       </div>
+
+      <Card>
+        <CardHeader>
+          <CardTitle className="text-base">Production readiness</CardTitle>
+          <CardDescription>
+            Auth secret, Supabase (prod), and Neon durable DB. Secrets are set in
+            Vercel — never paste values into chat.
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="space-y-2">
+          {gates.checks.map((c) => (
+            <div
+              key={c.id}
+              className="flex flex-wrap items-start justify-between gap-2 border-b border-[var(--border)] pb-2 last:border-0"
+            >
+              <p className="text-[13px] text-[var(--charcoal)]">{c.detail}</p>
+              <Badge variant={c.ok ? "success" : "warn"}>
+                {c.ok ? "ok" : "action"}
+              </Badge>
+            </div>
+          ))}
+        </CardContent>
+      </Card>
 
       <div className="grid gap-3">
         {rows.map((row) => (

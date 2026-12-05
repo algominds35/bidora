@@ -51,6 +51,29 @@ export const STAGE_LABELS: Record<OpportunityStage, string> = {
   lost: "Lost",
 };
 
+/** Workflow display order — never alphabetical. */
+export function stagesInWorkflowOrder(
+  counts: Record<string, number>,
+): Array<{ key: string; label: string; count: number }> {
+  const known = new Set<string>(OPPORTUNITY_STAGES);
+  const ordered: Array<{ key: string; label: string; count: number }> = [];
+  for (const key of OPPORTUNITY_STAGES) {
+    if (counts[key] != null) {
+      ordered.push({
+        key,
+        label: STAGE_LABELS[key],
+        count: counts[key] || 0,
+      });
+    }
+  }
+  for (const [key, count] of Object.entries(counts)) {
+    if (!known.has(key)) {
+      ordered.push({ key, label: key, count });
+    }
+  }
+  return ordered;
+}
+
 /** Nav for authenticated shell — mirrors PRODUCT_SPEC modules */
 export const APP_NAV = [
   { href: "/overview", label: "Overview", icon: "LayoutDashboard" },

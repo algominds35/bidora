@@ -18,7 +18,7 @@ describe("extractRequirementsHeuristic", () => {
 
   it("returns honest extraction mode labels", () => {
     expect(resolveExtractionMode(false)).toBe("heuristic");
-    expect(resolveExtractionMode(true)).toBe("ai_pending");
+    expect(resolveExtractionMode(true)).toBe("ai");
   });
 });
 
