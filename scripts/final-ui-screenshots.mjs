@@ -42,11 +42,12 @@ async function main() {
   await page.waitForTimeout(800);
   await shot(page, "03-pipeline");
 
-  // Open first card detail if present
-  const cardBtn = page.locator("button").filter({ hasText: /A\/E|Design|Services|Clinic|STEM/i }).first();
-  if (await cardBtn.count()) {
-    await cardBtn.click();
-    await page.waitForTimeout(500);
+  // Open first kanban card detail panel
+  const card = page.locator('[role="button"]').filter({ hasText: /SAM\.gov|DEMO-SAM/i }).first();
+  if (await card.count()) {
+    await card.click();
+    await page.waitForTimeout(600);
+    await page.getByText("Opportunity detail").waitFor({ timeout: 5000 }).catch(() => {});
     await shot(page, "04-pipeline-detail");
   }
 
