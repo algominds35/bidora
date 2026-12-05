@@ -3,11 +3,16 @@
  * No API key. Regenerated daily. Prefer this over Opportunities API for Sync
  * so clients are not blocked by role-based daily request limits (HTTP 429).
  *
- * Official extract (follows 303 → S3):
- * https://sam.gov/api/prod/fileextractservices/v1/api/download/Contract%20Opportunities/datagov/ContractOpportunitiesFullCSV.csv?privacy=Public
+ * Prefer the public S3 object (stable 200). The sam.gov download URL 303-redirects
+ * to a short-lived signed URL and is flakier on serverless.
  */
 import type { NormalizedOpportunity } from "../types";
 
+/** Direct public object — preferred on Vercel. */
+export const SAM_BULK_CSV_S3_URL =
+  "https://s3.amazonaws.com/falextracts/Contract%20Opportunities/datagov/ContractOpportunitiesFullCSV.csv";
+
+/** Official Data Services entry (303 → signed S3). */
 export const SAM_BULK_CSV_URL =
   "https://sam.gov/api/prod/fileextractservices/v1/api/download/Contract%20Opportunities/datagov/ContractOpportunitiesFullCSV.csv?privacy=Public";
 
@@ -34,14 +39,6 @@ export type BulkSyncOptions = {
   /** Abort / overall budget for the download+parse. */
   timeoutMs?: number;
 };
-
-function decodeLine(buf: Uint8Array): string {
-  try {
-    return new TextDecoder("utf-8", { fatal: true }).decode(buf);
-  } catch {
-    return new TextDecoder("windows-1252").decode(buf);
-  }
-}
 
 /** Minimal RFC4180-ish CSV split for SAM quoted fields. */
 export function splitCsvLine(line: string): string[] {
@@ -96,7 +93,7 @@ function matchesFilters(
       .toLowerCase()
       .split(/[\s,/]+/)
       .map((p) => p.trim())
-      .filter((p) => p.length > 2 && p !== "a" && p !== "e");
+      .filter((p) => p.length > 2);
     if (parts.some((p) => hay.toLowerCase().includes(p))) return true;
   }
 
@@ -116,7 +113,10 @@ export function mapBulkCsvRow(row: Record<string, string>): NormalizedOpportunit
   const location = [city, state].filter(Boolean).join(", ") || null;
   const naicsRaw = (row.NaicsCode || "").trim();
   const naics = naicsRaw
-    ? naicsRaw.split(/[;,\s]+/).map((s) => s.replace(/\D/g, "").slice(0, 6)).filter(Boolean)
+    ? naicsRaw
+        .split(/[;,\s]+/)
+        .map((s) => s.replace(/\D/g, "").slice(0, 6))
+        .filter(Boolean)
     : [];
   const psc = (row.ClassificationCode || "").trim()
     ? [(row.ClassificationCode || "").trim()]
@@ -147,6 +147,38 @@ export function mapBulkCsvRow(row: Record<string, string>): NormalizedOpportunit
   };
 }
 
+async function openBulkCsvStream(timeoutMs: number): Promise<ReadableStream<Uint8Array>> {
+  const headers = {
+    Accept: "text/csv,*/*",
+    // Newest rows are at the start — only pull the head of the ~250MB file.
+    Range: "bytes=0-3500000",
+  } as Record<string, string>;
+
+  const tryUrls = [SAM_BULK_CSV_S3_URL, SAM_BULK_CSV_URL];
+  let lastErr: Error | null = null;
+  for (const url of tryUrls) {
+    try {
+      const res = await fetch(url, {
+        method: "GET",
+        redirect: "follow",
+        cache: "no-store",
+        signal: AbortSignal.timeout(timeoutMs),
+        headers,
+      });
+      if ((res.ok || res.status === 206) && res.body) {
+        return res.body;
+      }
+      lastErr = new Error(`SAM bulk CSV HTTP ${res.status} from ${url.includes("s3.amazonaws.com") ? "S3" : "sam.gov"}`);
+    } catch (err) {
+      lastErr =
+        err instanceof Error
+          ? err
+          : new Error("SAM bulk CSV fetch failed");
+    }
+  }
+  throw lastErr || new Error("SAM bulk CSV download failed");
+}
+
 /**
  * Stream the public daily CSV and return matching live (non-synthetic) notices.
  * Stops early once `limit` matches are found or `maxScan` rows are read.
@@ -159,24 +191,12 @@ export async function searchSamBulkCsv(
   source: "bulk_csv";
 }> {
   const limit = Math.min(opts.limit ?? 25, 50);
-  const maxScan = opts.maxScan ?? 4000;
-  const timeoutMs = opts.timeoutMs ?? 45_000;
+  const maxScan = opts.maxScan ?? 2500;
+  const timeoutMs = opts.timeoutMs ?? 25_000;
   const keywords = opts.keywords?.trim() || undefined;
 
-  const res = await fetch(SAM_BULK_CSV_URL, {
-    method: "GET",
-    redirect: "follow",
-    cache: "no-store",
-    signal: AbortSignal.timeout(timeoutMs),
-    headers: { Accept: "text/csv,*/*" },
-  });
-  if (!res.ok || !res.body) {
-    throw new Error(
-      `SAM bulk CSV download failed (HTTP ${res.status}). Try again later.`,
-    );
-  }
-
-  const reader = res.body.getReader();
+  const body = await openBulkCsvStream(timeoutMs);
+  const reader = body.getReader();
   let buffer = "";
   let headers: string[] | null = null;
   let scanned = 0;
@@ -193,6 +213,8 @@ export async function searchSamBulkCsv(
     scanned += 1;
     if (scanned > maxScan || items.length >= limit) return;
     const cols = splitCsvLine(line);
+    // Incomplete last line from Range cut — skip short rows
+    if (headers && cols.length < Math.min(10, headers.length)) return;
     const row = rowToObject(headers, cols);
     if ((row.Active || "").toLowerCase() === "no") return;
     if (!matchesFilters(row, keywords)) return;
@@ -204,13 +226,10 @@ export async function searchSamBulkCsv(
     const { done, value } = await reader.read();
     if (done) break;
     buffer += decoder.decode(value, { stream: true });
-    // Prefer line splits; if utf-8 mid-character issues, still proceed
     let idx: number;
     while ((idx = buffer.indexOf("\n")) >= 0) {
       const line = buffer.slice(0, idx);
       buffer = buffer.slice(idx + 1);
-      // Handle Windows-1252 fallback for a broken utf-8 line by re-decoding is hard mid-stream;
-      // SAM mostly UTF-8 with rare cp1252 — accept replacement chars for Sync.
       consumeLine(line);
       if (items.length >= limit || scanned >= maxScan) break;
     }
@@ -223,7 +242,6 @@ export async function searchSamBulkCsv(
     /* ignore */
   }
 
-  // Dedupe by externalId
   const seen = new Set<string>();
   const deduped: NormalizedOpportunity[] = [];
   for (const item of items) {
@@ -235,5 +253,4 @@ export async function searchSamBulkCsv(
   return { items: deduped, scanned, source: "bulk_csv" };
 }
 
-/** Exported for unit tests — decode helper unused externally but keeps API honest. */
-export const __test = { decodeLine, matchesFilters };
+export const __test = { matchesFilters };
