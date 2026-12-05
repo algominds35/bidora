@@ -37,20 +37,39 @@ export function listPipelineOpportunities(orgId: string) {
     .all();
 }
 
+function sortPipelineRows<T extends { dueAt: string | null }>(rows: T[]) {
+  return [...rows].sort((a, b) => {
+    const da = a.dueAt || "";
+    const db_ = b.dueAt || "";
+    return db_.localeCompare(da);
+  });
+}
+
 /** Prefer Neon so Pipeline matches Discover across Vercel instances. */
 export async function listPipelineOpportunitiesDurable(orgId: string) {
-  const { neonOpportunitiesEnabled, listNeonOpportunitiesForOrg } =
-    await import("@/lib/db/neon-opportunities");
+  const sqliteRows = listPipelineOpportunities(orgId);
+  const {
+    neonOpportunitiesEnabled,
+    listNeonOpportunitiesForOrg,
+    promoteSqliteOpportunitiesToNeon,
+  } = await import("@/lib/db/neon-opportunities");
   if (neonOpportunitiesEnabled()) {
     try {
-      const neonRows = await listNeonOpportunitiesForOrg(orgId);
-      return neonRows
-        .filter((r) => !r.dismissedAt)
-        .sort((a, b) => {
-          const da = a.dueAt || "";
-          const db_ = b.dueAt || "";
-          return db_.localeCompare(da);
-        });
+      let neonRows = await listNeonOpportunitiesForOrg(orgId);
+      if (neonRows.length === 0 && sqliteRows.length > 0) {
+        const promoted = await promoteSqliteOpportunitiesToNeon(
+          orgId,
+          sqliteRows,
+        );
+        if (promoted > 0) {
+          neonRows = await listNeonOpportunitiesForOrg(orgId);
+        }
+      }
+      const filtered = neonRows.filter((r) => !r.dismissedAt);
+      if (filtered.length > 0) return sortPipelineRows(filtered);
+      // Neon empty and this instance has SQLite rows — show them rather than blank.
+      if (sqliteRows.length > 0) return sqliteRows;
+      return sortPipelineRows(filtered);
     } catch (err) {
       console.error(
         "[bidora] neon pipeline list failed; falling back to SQLite",
@@ -58,7 +77,7 @@ export async function listPipelineOpportunitiesDurable(orgId: string) {
       );
     }
   }
-  return listPipelineOpportunities(orgId);
+  return sqliteRows;
 }
 
 function scoreAndFilterDiscoverRows<
@@ -147,7 +166,7 @@ export function listDiscoverOpportunities(
   return scoreAndFilterDiscoverRows(orgId, rows, filters);
 }
 
-/** Prefer Neon durable store when DATABASE_DRIVER=postgres. */
+/** Prefer Neon durable store when DATABASE_URL points at Postgres. */
 export async function listDiscoverOpportunitiesDurable(
   orgId: string,
   filters: SearchProfileFilters & {
@@ -155,12 +174,35 @@ export async function listDiscoverOpportunitiesDurable(
     sourceId?: string;
   } = {},
 ) {
-  const { neonOpportunitiesEnabled, listNeonOpportunitiesForOrg } =
-    await import("@/lib/db/neon-opportunities");
+  const {
+    neonOpportunitiesEnabled,
+    listNeonOpportunitiesForOrg,
+    promoteSqliteOpportunitiesToNeon,
+  } = await import("@/lib/db/neon-opportunities");
   if (neonOpportunitiesEnabled()) {
     try {
-      const neonRows = await listNeonOpportunitiesForOrg(orgId);
-      return scoreAndFilterDiscoverRows(orgId, neonRows, filters);
+      let neonRows = await listNeonOpportunitiesForOrg(orgId);
+      if (neonRows.length === 0) {
+        const sqliteAll = db
+          .select()
+          .from(opportunities)
+          .where(eq(opportunities.orgId, orgId))
+          .all();
+        if (sqliteAll.length > 0) {
+          const promoted = await promoteSqliteOpportunitiesToNeon(
+            orgId,
+            sqliteAll,
+          );
+          if (promoted > 0) {
+            neonRows = await listNeonOpportunitiesForOrg(orgId);
+          } else {
+            return scoreAndFilterDiscoverRows(orgId, sqliteAll, filters);
+          }
+        }
+      }
+      if (neonRows.length > 0) {
+        return scoreAndFilterDiscoverRows(orgId, neonRows, filters);
+      }
     } catch (err) {
       console.error(
         "[bidora] neon discover list failed; falling back to SQLite",
