@@ -27,11 +27,15 @@ import {
 import { cn } from "@/lib/utils";
 
 function DiscoverRowActions({
-  opportunityId,
+  row,
   alreadySaved,
+  onSaved,
+  onShowSaved,
 }: {
-  opportunityId: string;
+  row: OpportunityRow;
   alreadySaved: boolean;
+  onSaved: () => void;
+  onShowSaved: () => void;
 }) {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
@@ -39,26 +43,42 @@ function DiscoverRowActions({
     alreadySaved ? "saved" : "idle",
   );
   const [error, setError] = useState<string | null>(null);
+  const [hint, setHint] = useState<string | null>(null);
 
   function onSave() {
     setError(null);
+    setHint(null);
     startTransition(async () => {
-      const result = await saveOpportunityToPipeline(opportunityId, "triage");
+      const result = await saveOpportunityToPipeline(row.id, "triage", {
+        sourceId: row.sourceId,
+        externalId: row.externalId,
+        title: row.title,
+        agency: row.agency,
+        location: row.location,
+        dueAt: row.dueAt,
+        noticeType: row.noticeType,
+        summary: row.summary,
+        isSynthetic: row.isSynthetic,
+      });
       if (result.error) {
         setStatus("error");
         setError(result.error);
         return;
       }
       setStatus("saved");
+      if (result.message && /Neon|server/i.test(result.message)) {
+        setHint(result.message);
+      }
+      onSaved();
+      onShowSaved();
       router.refresh();
-      router.push("/opportunities");
     });
   }
 
   function onDismiss() {
     setError(null);
     startTransition(async () => {
-      await dismissOpportunity(opportunityId);
+      await dismissOpportunity(row.id);
       router.refresh();
     });
   }
@@ -71,10 +91,15 @@ function DiscoverRowActions({
           variant="secondary"
           type="button"
           disabled={pending}
-          onClick={() => router.push("/opportunities")}
+          onClick={onShowSaved}
         >
-          {pending ? "Opening…" : "In Pipeline"}
+          In Pipeline — show
         </Button>
+        {hint ? (
+          <p className="max-w-[12rem] text-right text-[10px] text-[var(--muted)]">
+            {hint}
+          </p>
+        ) : null}
       </div>
     );
   }
@@ -141,14 +166,25 @@ export function OpportunitiesTable({
 }) {
   const [sorting, setSorting] = useState<SortingState>([]);
   const [selected, setSelected] = useState<Record<string, boolean>>({});
+  const [savedOnly, setSavedOnly] = useState(false);
+  const [localStages, setLocalStages] = useState<Record<string, string>>({});
   const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();
   const selectedId = searchParams.get("selected");
 
+  const viewData = useMemo(() => {
+    const withLocal = data.map((r) => ({
+      ...r,
+      stage: localStages[r.id] || r.stage,
+    }));
+    if (mode !== "discover" || !savedOnly) return withLocal;
+    return withLocal.filter((r) => r.stage !== "new");
+  }, [data, localStages, mode, savedOnly]);
+
   const selectedRow = useMemo(
-    () => data.find((r) => r.id === selectedId) || null,
-    [data, selectedId],
+    () => viewData.find((r) => r.id === selectedId) || null,
+    [viewData, selectedId],
   );
 
   function openRow(id: string) {
@@ -289,11 +325,18 @@ export function OpportunitiesTable({
             header: "",
             cell: (info: { row: { original: OpportunityRow } }) => (
               <DiscoverRowActions
-                opportunityId={info.row.original.id}
+                row={info.row.original}
                 alreadySaved={
                   info.row.original.stage !== "new" &&
                   info.row.original.stage !== "dismissed"
                 }
+                onSaved={() =>
+                  setLocalStages((s) => ({
+                    ...s,
+                    [info.row.original.id]: "triage",
+                  }))
+                }
+                onShowSaved={() => setSavedOnly(true)}
               />
             ),
           }),
@@ -302,7 +345,7 @@ export function OpportunitiesTable({
   ];
 
   const table = useReactTable({
-    data,
+    data: viewData,
     columns,
     state: { sorting },
     onSortingChange: setSorting,
@@ -311,8 +354,39 @@ export function OpportunitiesTable({
   });
 
   const selectedCount = Object.values(selected).filter(Boolean).length;
+  const savedCount = data.filter(
+    (r) => (localStages[r.id] || r.stage) !== "new",
+  ).length;
 
   return (
+    <div className="space-y-2">
+      {mode === "discover" ? (
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[var(--border)] bg-[var(--cloud)] px-3 py-2 text-[12px]">
+          <p className="text-[var(--muted)]">
+            {savedOnly
+              ? `Showing ${viewData.length} saved notice${viewData.length === 1 ? "" : "s"} (Triage+). This is your pipeline list on Discover.`
+              : `${savedCount} saved · click Save then “In Pipeline — show” to filter here.`}
+          </p>
+          <div className="flex gap-1.5">
+            <Button
+              size="sm"
+              variant={savedOnly ? "secondary" : "outline"}
+              type="button"
+              onClick={() => setSavedOnly(true)}
+            >
+              Saved only
+            </Button>
+            <Button
+              size="sm"
+              variant={!savedOnly ? "secondary" : "outline"}
+              type="button"
+              onClick={() => setSavedOnly(false)}
+            >
+              All notices
+            </Button>
+          </div>
+        </div>
+      ) : null}
     <div className="flex max-w-full overflow-hidden rounded-lg border border-[var(--border)] bg-[var(--surface)]">
       <div className="min-w-0 flex-1 overflow-hidden">
         <div className="overflow-x-auto">
@@ -467,6 +541,7 @@ export function OpportunitiesTable({
           </div>
         </aside>
       ) : null}
+    </div>
     </div>
   );
 }

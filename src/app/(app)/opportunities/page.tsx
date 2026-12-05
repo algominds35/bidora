@@ -28,6 +28,8 @@ import { samGovConfigured } from "@/lib/auth/config";
 import { eligibilityFailCountsByOpportunity } from "@/lib/queries/library";
 import { db } from "@/lib/db";
 import { orgMembers, users } from "@/lib/db/schema";
+import { neonConfigured } from "@/lib/db/neon";
+import { neonOpportunitiesEnabled } from "@/lib/db/neon-opportunities";
 
 async function PipelineBody({
   view,
@@ -170,7 +172,11 @@ async function PipelineBody({
           description={
             query
               ? "Try a broader search, or clear the query."
-              : "Save notices from Discover, sync SAM.gov when a key is present, or create a manual invited RFP."
+              : neonOpportunitiesEnabled()
+                ? "No durable notices yet. Open Discover → Sync SAM.gov → Save a notice. Saves write to Neon so they show here."
+                : neonConfigured()
+                  ? "Neon URL is set but Pipeline still has no rows. Open Discover, Sync once, then Save."
+                  : "Your saved notices show on Discover as Stage = Triage (use “Saved only”). This Pipeline page stays empty until Neon DATABASE_URL is set on Vercel — SQLite cannot share Saves across servers."
           }
           action={
             <Link href="/opportunities/discover">
