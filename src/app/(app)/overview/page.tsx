@@ -33,13 +33,13 @@ async function DashboardBody() {
         </div>
         <div className="flex gap-2">
           <Link href="/opportunities">
-            <Button variant="outline">View opportunities</Button>
+            <Button>View opportunities</Button>
           </Link>
           <Link href="/settings/core-eight">
-            <Button variant="outline">Core Eight</Button>
+            <Button variant="secondary">Core Eight</Button>
           </Link>
           <Link href="/settings">
-            <Button>Firm settings</Button>
+            <Button variant="outline">Firm settings</Button>
           </Link>
         </div>
       </div>
@@ -69,19 +69,21 @@ async function DashboardBody() {
         />
       ) : (
         <>
-          <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+          <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
             {[
               { label: "Opportunities", value: stats.opportunityCount },
               { label: "Projects", value: stats.projectCount },
               { label: "People", value: stats.employeeCount },
               { label: "Packages", value: stats.packageCount },
             ].map((item) => (
-              <Card key={item.label}>
-                <CardHeader className="pb-0">
+              <Card key={item.label} className="overflow-hidden">
+                <div className="h-1 bg-[var(--forest)]" />
+                <CardHeader className="pb-2 pt-3">
                   <CardDescription>{item.label}</CardDescription>
-                  <CardTitle className="text-3xl tabular-nums">{item.value}</CardTitle>
+                  <CardTitle className="text-2xl tabular-nums text-[var(--forest)]">
+                    {item.value}
+                  </CardTitle>
                 </CardHeader>
-                <CardContent />
               </Card>
             ))}
           </div>

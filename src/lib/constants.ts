@@ -3,7 +3,7 @@ export const BRAND = {
   tagline: "Win more. Bid smarter.",
   colors: {
     forest: "#12382D",
-    mint: "#D7EBE3",
+    mint: "#9CE6B8",
     cloud: "#FAFAFA",
     charcoal: "#18181B",
   },

@@ -105,10 +105,12 @@ async function PipelineBody({
         {kpis.map((k) => (
           <div
             key={k.label}
-            className="flex h-14 items-center justify-between rounded-md border border-[var(--border)] bg-[var(--surface)] px-3"
+            className="flex h-14 items-center justify-between overflow-hidden rounded-md border border-[var(--border)] bg-[var(--surface)] px-3"
           >
-            <span className="text-[12px] text-[var(--muted)]">{k.label}</span>
-            <span className="text-sm font-semibold tabular-nums text-[var(--charcoal)]">
+            <span className="relative pl-2 text-[12px] text-[var(--muted)] before:absolute before:left-0 before:top-1/2 before:h-3 before:w-0.5 before:-translate-y-1/2 before:rounded-full before:bg-[var(--forest)] before:content-['']">
+              {k.label}
+            </span>
+            <span className="text-sm font-semibold tabular-nums text-[var(--forest)]">
               {k.value}
             </span>
           </div>

@@ -16,6 +16,9 @@ export function Topbar({ session }: { session: SessionPayload }) {
   return (
     <header className="flex h-12 items-center justify-between gap-3 border-b border-[var(--border)] bg-[var(--surface)] px-4">
       <div className="flex min-w-0 items-center gap-2 text-[13px]">
+        <span className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-[var(--forest)] text-[11px] font-semibold text-white">
+          B
+        </span>
         <span className="truncate font-medium text-[var(--charcoal)]">
           {session.fullName}
         </span>

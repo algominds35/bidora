@@ -65,26 +65,31 @@ export function AppSidebar({
   return (
     <aside
       className={cn(
-        "relative flex h-full flex-col border-r border-[var(--border)] bg-[var(--surface)] transition-[width] duration-200",
+        "relative flex h-full flex-col bg-[var(--forest)] text-white transition-[width] duration-200",
         collapsed ? "w-[56px]" : "w-[220px]",
       )}
     >
-      <div className="flex h-12 items-center justify-between gap-2 border-b border-[var(--border)] px-3">
+      <div className="flex h-12 items-center justify-between gap-2 border-b border-white/10 px-3">
         <Link href="/overview" className="min-w-0 truncate">
           <span
             className={cn(
-              "font-semibold tracking-tight text-[var(--charcoal)]",
+              "font-semibold tracking-tight text-white",
               collapsed ? "text-sm" : "text-[15px]",
             )}
           >
             {collapsed ? "B" : BRAND.name}
           </span>
+          {!collapsed ? (
+            <span className="mt-0.5 block truncate text-[10px] text-[var(--mint)]">
+              {BRAND.tagline}
+            </span>
+          ) : null}
         </Link>
         <button
           type="button"
           aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
           onClick={() => setCollapsed((v) => !v)}
-          className="rounded-md p-1 text-[var(--muted)] hover:bg-[var(--cloud)] hover:text-[var(--charcoal)]"
+          className="rounded-md p-1 text-white/60 hover:bg-white/10 hover:text-white"
         >
           {collapsed ? <ChevronRight size={14} /> : <ChevronLeft size={14} />}
         </button>
@@ -93,7 +98,9 @@ export function AppSidebar({
       <nav className="flex flex-1 flex-col gap-4 overflow-y-auto px-2 py-3">
         <div>
           {!collapsed ? (
-            <p className="section-label mb-1.5 px-2">Workspace</p>
+            <p className="mb-1.5 px-2 text-[10px] font-semibold uppercase tracking-[0.12em] text-white/40">
+              Workspace
+            </p>
           ) : null}
           <div className="flex flex-col gap-0.5">
             {WORKSPACE.map((item) => {
@@ -107,8 +114,8 @@ export function AppSidebar({
                   className={cn(
                     "flex items-center gap-2.5 rounded-md px-2 py-1.5 text-[13px] transition-colors",
                     active
-                      ? "bg-[var(--cloud)] font-medium text-[var(--charcoal)]"
-                      : "text-[var(--muted)] hover:bg-[var(--cloud)] hover:text-[var(--charcoal)]",
+                      ? "bg-[var(--mint)] font-medium text-[var(--forest)]"
+                      : "text-white/75 hover:bg-white/10 hover:text-white",
                     collapsed && "justify-center px-0",
                   )}
                 >
@@ -116,7 +123,7 @@ export function AppSidebar({
                     size={16}
                     className={cn(
                       "shrink-0",
-                      active ? "text-[var(--forest)]" : "text-[var(--muted)]",
+                      active ? "text-[var(--forest)]" : "text-white/55",
                     )}
                   />
                   {!collapsed ? <span>{item.label}</span> : null}
@@ -128,7 +135,9 @@ export function AppSidebar({
 
         <div>
           {!collapsed ? (
-            <p className="section-label mb-1.5 px-2">Settings</p>
+            <p className="mb-1.5 px-2 text-[10px] font-semibold uppercase tracking-[0.12em] text-white/40">
+              Settings
+            </p>
           ) : null}
           <div className="flex flex-col gap-0.5">
             {SETTINGS.map((item) => {
@@ -142,12 +151,12 @@ export function AppSidebar({
                   className={cn(
                     "flex items-center gap-2.5 rounded-md px-2 py-1.5 text-[13px] transition-colors",
                     active
-                      ? "bg-[var(--cloud)] font-medium text-[var(--charcoal)]"
-                      : "text-[var(--muted)] hover:bg-[var(--cloud)] hover:text-[var(--charcoal)]",
+                      ? "bg-[var(--mint)] font-medium text-[var(--forest)]"
+                      : "text-white/75 hover:bg-white/10 hover:text-white",
                     collapsed && "justify-center px-0",
                   )}
                 >
-                  <Icon size={16} className="shrink-0 text-[var(--muted)]" />
+                  <Icon size={16} className="shrink-0 opacity-70" />
                   {!collapsed ? <span>{item.label}</span> : null}
                 </Link>
               );
@@ -156,17 +165,17 @@ export function AppSidebar({
         </div>
       </nav>
 
-      <div className="border-t border-[var(--border)] p-2.5">
+      <div className="border-t border-white/10 p-2.5">
         {!collapsed ? (
-          <div className="rounded-md border border-[var(--border)] bg-[var(--cloud)] px-2.5 py-2">
-            <p className="truncate text-[13px] font-medium text-[var(--charcoal)]">
+          <div className="rounded-md border border-white/10 bg-white/8 px-2.5 py-2">
+            <p className="truncate text-[13px] font-medium text-white">
               {orgName}
             </p>
-            <p className="truncate text-[11px] text-[var(--muted)]">
+            <p className="truncate text-[11px] text-white/55">
               {fullName || "Signed in"}
             </p>
             <div className="mt-1.5 flex flex-wrap gap-1">
-              <Badge variant="muted" className="uppercase">
+              <Badge variant="mint" className="uppercase">
                 {role.replace("_", " ")}
               </Badge>
               {isDemo ? <Badge variant="warn">Demo data</Badge> : null}
@@ -174,7 +183,7 @@ export function AppSidebar({
           </div>
         ) : (
           <div className="flex justify-center py-1">
-            <span className="h-2 w-2 rounded-sm bg-[var(--forest)]" />
+            <span className="h-2 w-2 rounded-sm bg-[var(--mint)]" />
           </div>
         )}
       </div>
