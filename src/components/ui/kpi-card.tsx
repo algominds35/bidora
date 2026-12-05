@@ -1,0 +1,91 @@
+import type { LucideIcon } from "lucide-react";
+import { cn } from "@/lib/utils";
+
+export function KpiCard({
+  label,
+  value,
+  icon: Icon,
+  hint,
+}: {
+  label: string;
+  value: string;
+  icon: LucideIcon;
+  hint?: string;
+}) {
+  return (
+    <div className="flex items-start gap-3 rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3.5 py-3">
+      <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[var(--mint)]/50 text-[var(--forest)]">
+        <Icon size={15} />
+      </span>
+      <div className="min-w-0">
+        <p className="text-[11px] font-medium text-[var(--muted)]">{label}</p>
+        <p className="mt-0.5 text-lg font-semibold tabular-nums tracking-tight text-[var(--charcoal)]">
+          {value}
+        </p>
+        {hint ? (
+          <p className="truncate text-[11px] text-[var(--muted)]">{hint}</p>
+        ) : null}
+      </div>
+    </div>
+  );
+}
+
+export function InsightCard({
+  title,
+  count,
+  description,
+  href,
+  icon: Icon,
+  tone = "green",
+  demo,
+}: {
+  title: string;
+  count: number | string;
+  description: string;
+  href: string;
+  icon: LucideIcon;
+  tone?: "green" | "blue" | "amber" | "rose" | "violet";
+  demo?: boolean;
+}) {
+  const tones = {
+    green: "bg-[var(--mint)]/60 text-[var(--forest)]",
+    blue: "bg-sky-100 text-sky-800",
+    amber: "bg-amber-100 text-amber-900",
+    rose: "bg-rose-100 text-rose-800",
+    violet: "bg-violet-100 text-violet-800",
+  };
+  return (
+    <a
+      href={href}
+      className={cn(
+        "flex items-center gap-3 rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3 py-3 transition-colors hover:border-[var(--forest)]/25",
+      )}
+    >
+      <span
+        className={cn(
+          "flex h-9 w-9 shrink-0 items-center justify-center rounded-lg",
+          tones[tone],
+        )}
+      >
+        <Icon size={16} />
+      </span>
+      <div className="min-w-0 flex-1">
+        <div className="flex items-center gap-2">
+          <p className="text-[13px] font-semibold text-[var(--charcoal)]">
+            {title}
+          </p>
+          <span className="text-[13px] font-semibold tabular-nums text-[var(--forest)]">
+            {count}
+          </span>
+        </div>
+        <p className="truncate text-[12px] text-[var(--muted)]">{description}</p>
+        {demo ? (
+          <span className="mt-1 inline-flex rounded-md bg-amber-50 px-1.5 py-0.5 text-[10px] font-medium text-amber-800">
+            Synthetic Demo
+          </span>
+        ) : null}
+      </div>
+      <span className="text-[var(--muted)]">›</span>
+    </a>
+  );
+}
