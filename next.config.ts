@@ -17,6 +17,18 @@ const nextConfig: NextConfig = {
       },
     },
   },
+  async redirects() {
+    // Friendly aliases — label says "Alerts"/"Pipeline" but routes differ
+    return [
+      { source: "/alerts", destination: "/notifications", permanent: false },
+      { source: "/alerts/:path*", destination: "/notifications", permanent: false },
+      { source: "/pipeline", destination: "/opportunities", permanent: false },
+      { source: "/pipeline/:path*", destination: "/opportunities", permanent: false },
+      { source: "/dashboard", destination: "/overview", permanent: false },
+      { source: "/jobs", destination: "/opportunities", permanent: false },
+      { source: "/discover", destination: "/opportunities/discover", permanent: false },
+    ];
+  },
   async headers() {
     return [
       {

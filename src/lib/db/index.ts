@@ -42,3 +42,8 @@ export { schema, sqlitePath };
 export function reconcileDbSession(session: SessionPayload): void {
   reconcileSessionOrg(sqlite, session);
 }
+
+/** Re-run cold-start demo seed (idempotent) if demo user vanished from /tmp. */
+export function ensureDemoReady(): void {
+  ensureMinimalDemoSeed(sqlite);
+}

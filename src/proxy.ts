@@ -21,6 +21,8 @@ const protectedPrefixes = [
   "/packages",
   "/settings",
   "/onboarding",
+  "/assistant",
+  "/notifications",
 ];
 
 // matcher below covers nested opportunity routes
