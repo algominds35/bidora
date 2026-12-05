@@ -92,10 +92,12 @@ function CardBody({
   card,
   dragging,
   onOpen,
+  dragHandleProps,
 }: {
   card: KanbanCard;
   dragging?: boolean;
   onOpen?: () => void;
+  dragHandleProps?: Record<string, unknown>;
 }) {
   const due = formatDue(card.dueAt);
   const value = formatValue(card.estimatedValue);
@@ -109,25 +111,38 @@ function CardBody({
   return (
     <div
       className={cn(
-        "rounded-md border border-[var(--border)] bg-[var(--surface)] p-2",
+        "cursor-pointer rounded-md border border-[var(--border)] bg-[var(--surface)] p-2",
         dragging && "border-[var(--forest)] ring-1 ring-[var(--forest)]/30",
       )}
+      onClick={onOpen}
+      onKeyDown={(e) => {
+        if (e.key === "Enter" || e.key === " ") {
+          e.preventDefault();
+          onOpen?.();
+        }
+      }}
+      role="button"
+      tabIndex={0}
     >
       <div className="mb-1 flex items-center justify-between gap-2 text-[10px] uppercase tracking-[0.05em] text-[var(--muted)]">
         <span className="truncate font-medium">
           {source}
           {card.externalId ? ` · ${card.externalId}` : ""}
         </span>
-        <GripVertical size={12} className="shrink-0 opacity-50" />
+        <button
+          type="button"
+          className="cursor-grab rounded p-0.5 text-[var(--muted)] hover:bg-[var(--cloud)] active:cursor-grabbing"
+          aria-label="Drag card"
+          onClick={(e) => e.stopPropagation()}
+          {...dragHandleProps}
+        >
+          <GripVertical size={12} />
+        </button>
       </div>
 
-      <button
-        type="button"
-        onClick={onOpen}
-        className="line-clamp-2 text-left text-[12px] font-semibold leading-snug text-[var(--charcoal)] hover:text-[var(--forest)]"
-      >
+      <p className="line-clamp-2 text-left text-[12px] font-semibold leading-snug text-[var(--charcoal)]">
         {card.title}
-      </button>
+      </p>
 
       <div className="mt-1.5 space-y-0.5 text-[11px] text-[var(--muted)]">
         {card.agency ? (
@@ -188,9 +203,8 @@ function SortableCard({
       }}
       className="touch-none"
       {...attributes}
-      {...listeners}
     >
-      <CardBody card={card} onOpen={onOpen} />
+      <CardBody card={card} onOpen={onOpen} dragHandleProps={listeners} />
     </div>
   );
 }
@@ -211,8 +225,8 @@ function Column({
     <div
       ref={setNodeRef}
       className={cn(
-        "flex w-[240px] shrink-0 flex-col rounded-lg border border-[var(--border)] bg-[#f4f4f5]/80 p-2",
-        isOver && "border-[var(--forest)]/30 bg-[var(--mint)]/30",
+        "flex w-[240px] shrink-0 flex-col rounded-lg border border-[var(--border)] bg-[#f0f0f2] p-2",
+        isOver && "border-[var(--forest)]/30 bg-[var(--mint)]/35",
       )}
     >
       <div className="mb-2 flex items-center gap-2 px-0.5">

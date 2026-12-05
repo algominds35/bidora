@@ -367,7 +367,7 @@ function ensureDemoLibrary(
       psc: ["C219"],
       summary:
         "Bridging A/E for annex renovation including courtroom security and HVAC upgrade.",
-      stage: "qualify",
+      stage: "triage",
       fit: 78,
       noticeType: "Solicitation",
       value: 1_800_000,
@@ -479,7 +479,7 @@ function ensureDemoLibrary(
       psc: ["C219"],
       summary:
         "A/E for blast-resistant facade and secure circulation redesign.",
-      stage: "qualify",
+      stage: "go",
       fit: 81,
       noticeType: "Solicitation",
       value: 2_100_000,
@@ -559,7 +559,7 @@ function ensureDemoLibrary(
       psc: ["C211"],
       summary:
         "Lab fit-out design including vibration isolation and clean utilities.",
-      stage: "qualify",
+      stage: "pursuit",
       fit: 85,
       noticeType: "Solicitation",
       value: 3_150_000,
@@ -671,7 +671,7 @@ function ensureDemoLibrary(
       psc: ["C219"],
       summary:
         "Renovation A/E for operations building, kennels, and secure parking.",
-      stage: "qualify",
+      stage: "triage",
       fit: 66,
       noticeType: "Solicitation",
       value: 1_650_000,
@@ -767,6 +767,21 @@ function ensureDemoLibrary(
       now,
       now,
     );
+  }
+
+  // Heal any demo rows that were seeded with the non-pipeline "qualify" stage.
+  const healStage = sqlite.prepare(
+    `UPDATE opportunities SET stage = ?, updated_at = ?
+     WHERE org_id = ? AND is_synthetic = 1 AND stage = 'qualify' AND external_id = ?`,
+  );
+  const qualifyHeals: Array<{ externalId: string; stage: string }> = [
+    { externalId: "DEMO-SAM-003", stage: "triage" },
+    { externalId: "DEMO-SAM-010", stage: "go" },
+    { externalId: "DEMO-SAM-015", stage: "pursuit" },
+    { externalId: "DEMO-SAM-022", stage: "triage" },
+  ];
+  for (const h of qualifyHeals) {
+    healStage.run(h.stage, now, orgId, h.externalId);
   }
 }
 
