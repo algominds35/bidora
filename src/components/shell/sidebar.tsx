@@ -62,138 +62,119 @@ export function AppSidebar({
     return pathname === href || pathname.startsWith(`${href}/`);
   }
 
-  function NavLink({
-    href,
-    label,
-    icon,
-  }: {
-    href: string;
-    label: string;
-    icon: keyof typeof ICONS;
-  }) {
-    const Icon = ICONS[icon];
-    const active = isActive(href);
-    return (
-      <Link
-        href={href}
-        title={label}
-        className={cn(
-          "group flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm transition-all duration-200",
-          active
-            ? "bg-white/12 text-white shadow-[inset_0_0_0_1px_rgba(156,230,184,0.35)]"
-            : "text-[var(--cloud)]/72 hover:bg-white/8 hover:text-white",
-          collapsed && "justify-center px-2",
-        )}
-      >
-        <Icon
-          size={18}
-          className={cn(
-            "shrink-0 transition-colors",
-            active ? "text-[var(--mint)]" : "text-[var(--cloud)]/55 group-hover:text-[var(--mint)]",
-          )}
-        />
-        {!collapsed ? <span className="font-medium">{label}</span> : null}
-      </Link>
-    );
-  }
-
   return (
     <aside
       className={cn(
-        "relative flex h-full flex-col bg-[linear-gradient(180deg,#0c2520_0%,var(--forest)_48%,#0a1f1a_100%)] text-[var(--cloud)] transition-[width] duration-300 ease-out",
-        collapsed ? "w-[76px]" : "w-[248px]",
+        "relative flex h-full flex-col border-r border-[var(--border)] bg-[var(--surface)] transition-[width] duration-200",
+        collapsed ? "w-[56px]" : "w-[220px]",
       )}
     >
-      <div className="pointer-events-none absolute inset-0 opacity-40">
-        <div className="absolute -left-10 top-24 h-40 w-40 rounded-full bg-[var(--mint)]/10 blur-3xl" />
-        <div className="absolute bottom-20 right-0 h-32 w-32 rounded-full bg-[var(--mint)]/5 blur-2xl" />
-      </div>
-
-      <div className="relative flex items-center justify-between gap-2 px-4 py-5">
-        <Link href="/overview" className="min-w-0">
-          <div
+      <div className="flex h-12 items-center justify-between gap-2 border-b border-[var(--border)] px-3">
+        <Link href="/overview" className="min-w-0 truncate">
+          <span
             className={cn(
-              "font-[family-name:var(--font-display)] font-semibold tracking-tight text-white",
-              collapsed ? "text-center text-lg" : "text-[1.35rem]",
+              "font-semibold tracking-tight text-[var(--charcoal)]",
+              collapsed ? "text-sm" : "text-[15px]",
             )}
           >
             {collapsed ? "B" : BRAND.name}
-          </div>
-          {!collapsed ? (
-            <p className="mt-0.5 truncate text-[11px] text-[var(--mint)]/85">
-              {BRAND.tagline}
-            </p>
-          ) : null}
+          </span>
         </Link>
         <button
           type="button"
           aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
           onClick={() => setCollapsed((v) => !v)}
-          className="rounded-lg p-1.5 text-[var(--cloud)]/60 transition-colors hover:bg-white/10 hover:text-white"
+          className="rounded-md p-1 text-[var(--muted)] hover:bg-[var(--cloud)] hover:text-[var(--charcoal)]"
         >
-          {collapsed ? <ChevronRight size={16} /> : <ChevronLeft size={16} />}
+          {collapsed ? <ChevronRight size={14} /> : <ChevronLeft size={14} />}
         </button>
       </div>
 
-      <nav className="relative flex flex-1 flex-col gap-5 overflow-y-auto px-2.5 pb-3">
+      <nav className="flex flex-1 flex-col gap-4 overflow-y-auto px-2 py-3">
         <div>
           {!collapsed ? (
-            <p className="mb-2 px-3 text-[10px] font-semibold uppercase tracking-[0.14em] text-white/35">
-              Workspace
-            </p>
+            <p className="section-label mb-1.5 px-2">Workspace</p>
           ) : null}
           <div className="flex flex-col gap-0.5">
-            {WORKSPACE.map((item) => (
-              <NavLink
-                key={item.href}
-                href={item.href}
-                label={item.label}
-                icon={item.icon}
-              />
-            ))}
+            {WORKSPACE.map((item) => {
+              const Icon = ICONS[item.icon];
+              const active = isActive(item.href);
+              return (
+                <Link
+                  key={item.href}
+                  href={item.href}
+                  title={item.label}
+                  className={cn(
+                    "flex items-center gap-2.5 rounded-md px-2 py-1.5 text-[13px] transition-colors",
+                    active
+                      ? "bg-[var(--cloud)] font-medium text-[var(--charcoal)]"
+                      : "text-[var(--muted)] hover:bg-[var(--cloud)] hover:text-[var(--charcoal)]",
+                    collapsed && "justify-center px-0",
+                  )}
+                >
+                  <Icon
+                    size={16}
+                    className={cn(
+                      "shrink-0",
+                      active ? "text-[var(--forest)]" : "text-[var(--muted)]",
+                    )}
+                  />
+                  {!collapsed ? <span>{item.label}</span> : null}
+                </Link>
+              );
+            })}
           </div>
         </div>
 
         <div>
           {!collapsed ? (
-            <p className="mb-2 px-3 text-[10px] font-semibold uppercase tracking-[0.14em] text-white/35">
-              Settings
-            </p>
+            <p className="section-label mb-1.5 px-2">Settings</p>
           ) : null}
           <div className="flex flex-col gap-0.5">
-            {SETTINGS.map((item) => (
-              <NavLink
-                key={item.href}
-                href={item.href}
-                label={item.label}
-                icon={item.icon}
-              />
-            ))}
+            {SETTINGS.map((item) => {
+              const Icon = ICONS[item.icon];
+              const active = isActive(item.href);
+              return (
+                <Link
+                  key={item.href}
+                  href={item.href}
+                  title={item.label}
+                  className={cn(
+                    "flex items-center gap-2.5 rounded-md px-2 py-1.5 text-[13px] transition-colors",
+                    active
+                      ? "bg-[var(--cloud)] font-medium text-[var(--charcoal)]"
+                      : "text-[var(--muted)] hover:bg-[var(--cloud)] hover:text-[var(--charcoal)]",
+                    collapsed && "justify-center px-0",
+                  )}
+                >
+                  <Icon size={16} className="shrink-0 text-[var(--muted)]" />
+                  {!collapsed ? <span>{item.label}</span> : null}
+                </Link>
+              );
+            })}
           </div>
         </div>
       </nav>
 
-      <div className="relative border-t border-white/10 p-3">
+      <div className="border-t border-[var(--border)] p-2.5">
         {!collapsed ? (
-          <div className="rounded-xl bg-white/6 px-3 py-3">
-            <p className="truncate text-sm font-medium text-white">{orgName}</p>
-            <p className="mt-0.5 truncate text-[11px] text-white/50">
+          <div className="rounded-md border border-[var(--border)] bg-[var(--cloud)] px-2.5 py-2">
+            <p className="truncate text-[13px] font-medium text-[var(--charcoal)]">
+              {orgName}
+            </p>
+            <p className="truncate text-[11px] text-[var(--muted)]">
               {fullName || "Signed in"}
             </p>
-            <div className="mt-2 flex flex-wrap gap-1">
-              <Badge variant="mint" className="text-[10px] uppercase">
+            <div className="mt-1.5 flex flex-wrap gap-1">
+              <Badge variant="muted" className="uppercase">
                 {role.replace("_", " ")}
               </Badge>
-              {isDemo ? (
-                <Badge variant="warn" className="text-[10px]">
-                  Demo data
-                </Badge>
-              ) : null}
+              {isDemo ? <Badge variant="warn">Demo data</Badge> : null}
             </div>
           </div>
         ) : (
-          <div className="flex justify-center">
-            <span className="h-2.5 w-2.5 rounded-sm bg-[var(--mint)]" />
+          <div className="flex justify-center py-1">
+            <span className="h-2 w-2 rounded-sm bg-[var(--forest)]" />
           </div>
         )}
       </div>

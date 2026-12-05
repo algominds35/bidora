@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { Bell, Compass, LogOut } from "lucide-react";
+import { Bell, LogOut } from "lucide-react";
 import { signOut } from "@/lib/auth/actions";
 import type { SessionPayload } from "@/lib/auth/session";
 import { Button } from "@/components/ui/button";
@@ -9,21 +9,18 @@ import { unreadNotificationCount } from "@/lib/notifications/service";
 
 export function Topbar({ session }: { session: SessionPayload }) {
   const status = integrationStatus();
-  const unread =
-    session.orgId
-      ? unreadNotificationCount(session.orgId, session.userId)
-      : 0;
+  const unread = session.orgId
+    ? unreadNotificationCount(session.orgId, session.userId)
+    : 0;
 
   return (
-    <header className="flex h-14 items-center justify-between gap-3 border-b border-[var(--forest)]/8 bg-white/75 px-5 backdrop-blur-md">
-      <div className="flex min-w-0 items-center gap-3">
-        <p className="truncate text-sm text-[var(--charcoal)]/60">
-          <span className="font-medium text-[var(--charcoal)]">
-            {session.fullName}
-          </span>
-          <span className="mx-2 text-[var(--charcoal)]/25">·</span>
-          <span className="truncate">{session.orgName}</span>
-        </p>
+    <header className="flex h-12 items-center justify-between gap-3 border-b border-[var(--border)] bg-[var(--surface)] px-4">
+      <div className="flex min-w-0 items-center gap-2 text-[13px]">
+        <span className="truncate font-medium text-[var(--charcoal)]">
+          {session.fullName}
+        </span>
+        <span className="text-[var(--border)]">/</span>
+        <span className="truncate text-[var(--muted)]">{session.orgName}</span>
         {status.authMode === "local" ? (
           <Badge variant="outline" className="hidden sm:inline-flex">
             Local Dev Auth
@@ -34,33 +31,22 @@ export function Topbar({ session }: { session: SessionPayload }) {
           </Badge>
         )}
       </div>
-
-      <div className="flex shrink-0 items-center gap-1.5">
+      <div className="flex shrink-0 items-center gap-1">
         {session.orgId ? (
-          <>
-            <Link href="/opportunities/discover" className="hidden md:block">
-              <Button type="button" size="sm" className="gap-1.5">
-                <Compass size={14} />
-                Discover
-              </Button>
-            </Link>
-            <Link href="/notifications">
-              <Button type="button" variant="ghost" size="sm" className="gap-1.5">
-                <Bell size={14} />
-                <span className="hidden sm:inline">Alerts</span>
-                {unread > 0 ? (
-                  <Badge variant="mint" className="ml-0.5">
-                    {unread}
-                  </Badge>
-                ) : null}
-              </Button>
-            </Link>
-          </>
+          <Link href="/notifications">
+            <Button type="button" variant="ghost" size="sm">
+              <Bell size={14} />
+              Alerts
+              {unread > 0 ? (
+                <Badge variant="mint">{unread}</Badge>
+              ) : null}
+            </Button>
+          </Link>
         ) : null}
         <form action={signOut}>
-          <Button type="submit" variant="ghost" size="sm" className="gap-1.5">
+          <Button type="submit" variant="ghost" size="sm">
             <LogOut size={14} />
-            <span className="hidden sm:inline">Sign out</span>
+            Sign out
           </Button>
         </form>
       </div>

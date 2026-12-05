@@ -28,7 +28,7 @@ export default async function CoreEightPage() {
           <p className="text-xs uppercase tracking-[0.18em] text-[var(--forest)]/60">
             Settings
           </p>
-          <h1 className="mt-1 font-[family-name:var(--font-display)] text-3xl text-[var(--forest)]">
+          <h1 className="mt-1 text-3xl text-[var(--forest)]">
             Core Eight capabilities
           </h1>
           <p className="mt-1 text-sm text-[var(--charcoal)]/65">

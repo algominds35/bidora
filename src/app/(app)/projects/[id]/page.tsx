@@ -46,7 +46,7 @@ export default async function ProjectDetailPage({
           <Link href="/projects" className="text-xs text-[var(--charcoal)]/55">
             ← Projects
           </Link>
-          <h1 className="mt-1 font-[family-name:var(--font-display)] text-3xl text-[var(--forest)]">
+          <h1 className="mt-1 text-3xl text-[var(--forest)]">
             {project.name}
           </h1>
           <div className="mt-2 flex flex-wrap gap-2">

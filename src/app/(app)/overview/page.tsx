@@ -22,18 +22,13 @@ async function DashboardBody() {
     stats.employeeCount === 0;
 
   return (
-    <div className="space-y-8 animate-fade-up">
-      <div className="flex flex-wrap items-end justify-between gap-4">
+    <div className="space-y-4 animate-fade-up">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <p className="text-xs uppercase tracking-[0.18em] text-[var(--forest)]/60">
+          <h1 className="page-title">{session.orgName}</h1>
+          <p className="text-[13px] text-[var(--muted)]">
             Overview
-          </p>
-          <h1 className="mt-1 font-[family-name:var(--font-display)] text-3xl text-[var(--forest)]">
-            {session.orgName}
-          </h1>
-          <p className="mt-1 text-sm text-[var(--charcoal)]/65">
-            Pipeline health for your active workspace
-            {session.isDemo ? " (isolated demo data)" : ""}.
+            {session.isDemo ? " · Demo data" : ""}
           </p>
         </div>
         <div className="flex gap-2">

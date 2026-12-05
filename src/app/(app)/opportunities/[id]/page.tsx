@@ -131,7 +131,7 @@ async function DetailBody({
           >
             ← Pipeline
           </Link>
-          <h1 className="font-[family-name:var(--font-display)] text-3xl text-[var(--forest)]">
+          <h1 className="text-3xl text-[var(--forest)]">
             {opp.title}
           </h1>
           <div className="flex flex-wrap gap-2">

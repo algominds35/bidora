@@ -1,9 +1,28 @@
 "use client";
 
+import { useEffect, useMemo, useState, useTransition } from "react";
 import Link from "next/link";
-import { Calendar, MapPin } from "lucide-react";
-import { moveOpportunityStageForm } from "@/lib/collaboration/actions";
+import {
+  DndContext,
+  DragOverlay,
+  PointerSensor,
+  closestCorners,
+  useSensor,
+  useSensors,
+  useDroppable,
+  type DragEndEvent,
+  type DragStartEvent,
+} from "@dnd-kit/core";
+import {
+  SortableContext,
+  useSortable,
+  verticalListSortingStrategy,
+} from "@dnd-kit/sortable";
+import { CSS } from "@dnd-kit/utilities";
+import { Calendar, GripVertical, MapPin, X } from "lucide-react";
+import { moveOpportunityStageById } from "@/lib/collaboration/actions";
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 
 export type KanbanCard = {
@@ -20,6 +39,18 @@ export type KanbanCard = {
   sourceId: string | null;
   noticeType: string | null;
   externalId: string | null;
+  summary: string | null;
+};
+
+const STAGE_DOT: Record<string, string> = {
+  new: "bg-zinc-400",
+  triage: "bg-sky-500",
+  go: "bg-emerald-500",
+  no_go: "bg-rose-400",
+  pursuit: "bg-[var(--forest)]",
+  submitted: "bg-violet-500",
+  won: "bg-lime-500",
+  lost: "bg-zinc-300",
 };
 
 function formatDue(iso: string | null) {
@@ -33,175 +64,407 @@ function formatDue(iso: string | null) {
   });
 }
 
-function formatValue(v: number | null) {
-  if (v == null || !Number.isFinite(v)) return null;
-  if (v >= 1_000_000) return `$${(v / 1_000_000).toFixed(1)}M`;
-  if (v >= 1_000) return `$${Math.round(v / 1_000)}K`;
-  return `$${Math.round(v)}`;
+function qualificationLabel(card: KanbanCard) {
+  if (card.stage === "go") return { label: "Go", tone: "mint" as const };
+  if (card.stage === "no_go") return { label: "No-Go", tone: "warn" as const };
+  if (card.fitScore != null && card.fitScore >= 70)
+    return { label: "Strong fit", tone: "mint" as const };
+  if (card.fitScore != null && card.fitScore < 50)
+    return { label: "Weak fit", tone: "warn" as const };
+  return { label: "Unreviewed", tone: "muted" as const };
 }
 
-function fitTone(score: number) {
-  if (score >= 75) return "bg-[var(--mint)]/50 text-[var(--forest)]";
-  if (score >= 50) return "bg-amber-100 text-amber-950";
-  return "bg-[var(--charcoal)]/8 text-[var(--charcoal)]/75";
+function CardBody({
+  card,
+  dragging,
+  onOpen,
+}: {
+  card: KanbanCard;
+  dragging?: boolean;
+  onOpen?: () => void;
+}) {
+  const due = formatDue(card.dueAt);
+  const qual = qualificationLabel(card);
+  const source =
+    card.sourceId === "sam_gov"
+      ? "SAM.gov"
+      : card.sourceId === "manual"
+        ? "Manual"
+        : card.sourceId || "Source";
+
+  return (
+    <div
+      className={cn(
+        "rounded-md border border-[var(--border)] bg-[var(--surface)] p-2.5",
+        dragging && "border-[var(--forest)] shadow-sm",
+      )}
+    >
+      <div className="mb-1 flex items-start justify-between gap-1">
+        <button
+          type="button"
+          onClick={onOpen}
+          className="line-clamp-2 text-left text-[13px] font-medium leading-snug text-[var(--charcoal)] hover:text-[var(--forest)]"
+        >
+          {card.title}
+        </button>
+        <GripVertical
+          size={14}
+          className="mt-0.5 shrink-0 text-[var(--muted)] opacity-50"
+        />
+      </div>
+      <p className="truncate text-[11px] text-[var(--muted)]">
+        {source}
+        {card.externalId ? ` · ${card.externalId}` : ""}
+      </p>
+      {card.agency ? (
+        <p className="mt-1.5 flex items-center gap-1 truncate text-[12px] text-[var(--muted)]">
+          <MapPin size={11} className="shrink-0" />
+          <span className="truncate">
+            {card.agency}
+            {card.location ? ` · ${card.location}` : ""}
+          </span>
+        </p>
+      ) : null}
+      <div className="mt-2 flex flex-wrap items-center gap-1">
+        {due ? (
+          <span className="inline-flex items-center gap-1 text-[11px] text-[var(--muted)]">
+            <Calendar size={11} />
+            {due}
+          </span>
+        ) : null}
+        <Badge variant={qual.tone}>{qual.label}</Badge>
+        {card.fitScore != null ? (
+          <Badge variant="outline">Fit {Math.round(card.fitScore)}%</Badge>
+        ) : null}
+        {card.isSynthetic ? <Badge variant="warn">Demo</Badge> : null}
+      </div>
+      {card.ownerName ? (
+        <p className="mt-1.5 text-[11px] text-[var(--muted)]">
+          {card.ownerName}
+        </p>
+      ) : null}
+    </div>
+  );
+}
+
+function SortableCard({
+  card,
+  onOpen,
+}: {
+  card: KanbanCard;
+  onOpen: () => void;
+}) {
+  const { attributes, listeners, setNodeRef, transform, transition, isDragging } =
+    useSortable({ id: card.id, data: { stage: card.stage } });
+
+  return (
+    <div
+      ref={setNodeRef}
+      style={{
+        transform: CSS.Transform.toString(transform),
+        transition,
+        opacity: isDragging ? 0.4 : 1,
+      }}
+      className="touch-none"
+      {...attributes}
+      {...listeners}
+    >
+      <CardBody card={card} onOpen={onOpen} />
+    </div>
+  );
+}
+
+function Column({
+  stageKey,
+  label,
+  cards,
+  onOpen,
+}: {
+  stageKey: string;
+  label: string;
+  cards: KanbanCard[];
+  onOpen: (id: string) => void;
+}) {
+  const { setNodeRef, isOver } = useDroppable({ id: `col-${stageKey}` });
+  return (
+    <div
+      ref={setNodeRef}
+      className={cn(
+        "flex w-[260px] shrink-0 flex-col rounded-lg",
+        isOver && "bg-[var(--mint)]/40",
+      )}
+    >
+      <div className="mb-2 flex items-center gap-2 px-1">
+        <span
+          className={cn(
+            "h-2 w-2 rounded-full",
+            STAGE_DOT[stageKey] || "bg-zinc-400",
+          )}
+        />
+        <h3 className="text-[13px] font-medium text-[var(--charcoal)]">
+          {label}
+        </h3>
+        <span className="text-[12px] text-[var(--muted)]">{cards.length}</span>
+      </div>
+      <SortableContext
+        items={cards.map((c) => c.id)}
+        strategy={verticalListSortingStrategy}
+      >
+        <div className="flex min-h-[120px] flex-col gap-2 rounded-lg border border-transparent p-0.5">
+          {cards.map((card) => (
+            <SortableCard
+              key={card.id}
+              card={card}
+              onOpen={() => onOpen(card.id)}
+            />
+          ))}
+          {cards.length === 0 ? (
+            <div className="flex flex-1 items-center justify-center rounded-md border border-dashed border-[var(--border)] px-2 py-8 text-[12px] text-[var(--muted)]">
+              Drop here
+            </div>
+          ) : null}
+        </div>
+      </SortableContext>
+    </div>
+  );
+}
+
+function DetailPanel({
+  card,
+  stages,
+  onClose,
+  onMoved,
+}: {
+  card: KanbanCard;
+  stages: Array<{ key: string; label: string }>;
+  onClose: () => void;
+  onMoved: (id: string, stage: string) => void;
+}) {
+  const [, startTransition] = useTransition();
+  const due = formatDue(card.dueAt);
+  const qual = qualificationLabel(card);
+
+  return (
+    <aside className="flex w-full max-w-[360px] shrink-0 flex-col border-l border-[var(--border)] bg-[var(--surface)]">
+      <div className="flex items-start justify-between gap-2 border-b border-[var(--border)] px-4 py-3">
+        <div className="min-w-0">
+          <p className="section-label">Opportunity</p>
+          <h2 className="mt-1 text-[15px] font-semibold leading-snug text-[var(--charcoal)]">
+            {card.title}
+          </h2>
+        </div>
+        <button
+          type="button"
+          onClick={onClose}
+          className="rounded-md p-1 text-[var(--muted)] hover:bg-[var(--cloud)]"
+          aria-label="Close panel"
+        >
+          <X size={16} />
+        </button>
+      </div>
+
+      <div className="flex-1 space-y-4 overflow-y-auto px-4 py-4 text-[13px]">
+        <div className="flex flex-wrap gap-1.5">
+          <Badge variant={qual.tone}>{qual.label}</Badge>
+          {card.fitScore != null ? (
+            <Badge variant="outline">
+              Fit {Math.round(card.fitScore)}% (scored)
+            </Badge>
+          ) : (
+            <Badge variant="muted">No fit score yet</Badge>
+          )}
+          {card.isSynthetic ? <Badge variant="warn">Demo data</Badge> : null}
+          {card.noticeType ? (
+            <Badge variant="outline">{card.noticeType}</Badge>
+          ) : null}
+        </div>
+
+        <dl className="space-y-2.5">
+          <div>
+            <dt className="text-[11px] text-[var(--muted)]">Agency</dt>
+            <dd className="text-[var(--charcoal)]">{card.agency || "—"}</dd>
+          </div>
+          <div>
+            <dt className="text-[11px] text-[var(--muted)]">Location</dt>
+            <dd className="text-[var(--charcoal)]">{card.location || "—"}</dd>
+          </div>
+          <div>
+            <dt className="text-[11px] text-[var(--muted)]">Deadline</dt>
+            <dd className="text-[var(--charcoal)]">{due || "—"}</dd>
+          </div>
+          <div>
+            <dt className="text-[11px] text-[var(--muted)]">Owner</dt>
+            <dd className="text-[var(--charcoal)]">{card.ownerName || "—"}</dd>
+          </div>
+          <div>
+            <dt className="text-[11px] text-[var(--muted)]">Source</dt>
+            <dd className="text-[var(--charcoal)]">
+              {card.sourceId || "—"}
+              {card.externalId ? ` · ${card.externalId}` : ""}
+            </dd>
+          </div>
+        </dl>
+
+        {card.summary ? (
+          <div>
+            <p className="text-[11px] text-[var(--muted)]">Summary</p>
+            <p className="mt-1 leading-relaxed text-[var(--charcoal)]">
+              {card.summary}
+            </p>
+          </div>
+        ) : null}
+
+        <div>
+          <p className="mb-1.5 text-[11px] text-[var(--muted)]">
+            Fit evidence
+          </p>
+          <p className="rounded-md border border-[var(--border)] bg-[var(--cloud)] px-2.5 py-2 text-[12px] text-[var(--muted)]">
+            {card.fitScore != null
+              ? `Stored fit score ${Math.round(card.fitScore)}% from Bidora matching (not a live AI prediction). Open the opportunity for project/people match detail.`
+              : "No stored fit score for this notice. Run matching from the opportunity page after library data is available."}
+          </p>
+        </div>
+
+        <div>
+          <label className="text-[11px] text-[var(--muted)]" htmlFor="panel-stage">
+            Stage
+          </label>
+          <select
+            id="panel-stage"
+            className="mt-1 h-8 w-full rounded-md border border-[var(--border)] bg-[var(--surface)] px-2 text-[13px]"
+            value={card.stage}
+            onChange={(e) => {
+              const stage = e.target.value;
+              startTransition(async () => {
+                await moveOpportunityStageById(card.id, stage);
+                onMoved(card.id, stage);
+              });
+            }}
+          >
+            {stages.map((s) => (
+              <option key={s.key} value={s.key}>
+                {s.label}
+              </option>
+            ))}
+          </select>
+        </div>
+      </div>
+
+      <div className="border-t border-[var(--border)] p-3">
+        <Link href={`/opportunities/${card.id}`}>
+          <Button className="w-full">Open full opportunity</Button>
+        </Link>
+      </div>
+    </aside>
+  );
 }
 
 export function PipelineKanban({
   stages,
-  cards,
+  cards: initialCards,
 }: {
   stages: Array<{ key: string; label: string }>;
   cards: KanbanCard[];
 }) {
+  const [cards, setCards] = useState(initialCards);
+  const [activeId, setActiveId] = useState<string | null>(null);
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [, startTransition] = useTransition();
+
+  useEffect(() => {
+    setCards(initialCards);
+  }, [initialCards]);
+
+  const sensors = useSensors(
+    useSensor(PointerSensor, { activationConstraint: { distance: 6 } }),
+  );
+
+  const byStage = useMemo(() => {
+    const map: Record<string, KanbanCard[]> = {};
+    for (const s of stages) map[s.key] = [];
+    for (const c of cards) {
+      if (!map[c.stage]) map[c.stage] = [];
+      map[c.stage].push(c);
+    }
+    return map;
+  }, [cards, stages]);
+
+  const activeCard = cards.find((c) => c.id === activeId) || null;
+  const selected = cards.find((c) => c.id === selectedId) || null;
+
+  function onDragStart(event: DragStartEvent) {
+    setActiveId(String(event.active.id));
+  }
+
+  function onDragEnd(event: DragEndEvent) {
+    setActiveId(null);
+    const { active, over } = event;
+    if (!over) return;
+    const oppId = String(active.id);
+    const overId = String(over.id);
+    let nextStage: string | null = null;
+    if (overId.startsWith("col-")) {
+      nextStage = overId.replace("col-", "");
+    } else {
+      const overCard = cards.find((c) => c.id === overId);
+      nextStage = overCard?.stage || null;
+    }
+    if (!nextStage) return;
+    const current = cards.find((c) => c.id === oppId);
+    if (!current || current.stage === nextStage) return;
+
+    setCards((prev) =>
+      prev.map((c) => (c.id === oppId ? { ...c, stage: nextStage! } : c)),
+    );
+    startTransition(async () => {
+      const res = await moveOpportunityStageById(oppId, nextStage!);
+      if (res.error) {
+        setCards(initialCards);
+      }
+    });
+  }
+
   return (
-    <div className="flex gap-4 overflow-x-auto pb-6 pt-1">
-      {stages.map((stage, colIndex) => {
-        const column = cards.filter((c) => c.stage === stage.key);
-        const emphasize = stage.key === "go" || stage.key === "pursuit";
-        return (
-          <div
-            key={stage.key}
-            className={cn(
-              "flex w-[280px] shrink-0 flex-col rounded-2xl border bg-white/80 backdrop-blur-sm transition-shadow duration-300",
-              emphasize
-                ? "border-[var(--mint)]/50 shadow-[0_1px_0_rgba(16,47,41,0.04)]"
-                : "border-[var(--forest)]/8",
-            )}
-            style={{ animationDelay: `${colIndex * 40}ms` }}
-          >
-            <div className="flex items-center justify-between px-3.5 py-3">
-              <div className="flex items-center gap-2">
-                <span
-                  className={cn(
-                    "h-1.5 w-1.5 rounded-sm",
-                    emphasize ? "bg-[var(--forest)]" : "bg-[var(--charcoal)]/25",
-                  )}
-                />
-                <h3 className="text-[13px] font-semibold tracking-tight text-[var(--forest)]">
-                  {stage.label}
-                </h3>
-              </div>
-              <span className="min-w-6 rounded-md bg-[var(--cloud)] px-1.5 py-0.5 text-center text-[11px] font-medium text-[var(--charcoal)]/70">
-                {column.length}
-              </span>
-            </div>
-
-            <div className="flex flex-1 flex-col gap-2.5 px-2.5 pb-3">
-              {column.map((card, i) => {
-                const due = formatDue(card.dueAt);
-                const value = formatValue(card.estimatedValue);
-                const sourceLabel =
-                  card.sourceId === "sam_gov"
-                    ? "SAM.gov"
-                    : card.sourceId === "manual"
-                      ? "Manual"
-                      : card.sourceId || "Source";
-                return (
-                  <article
-                    key={card.id}
-                    className="group rounded-xl border border-[var(--forest)]/8 bg-[var(--cloud)]/90 p-3 transition-all duration-200 hover:-translate-y-0.5 hover:border-[var(--forest)]/18 hover:bg-white"
-                    style={{ animationDelay: `${i * 30}ms` }}
-                  >
-                    <div className="mb-2 flex items-center justify-between gap-2 text-[10px] uppercase tracking-[0.08em] text-[var(--charcoal)]/45">
-                      <span className="truncate font-medium text-[var(--forest)]/70">
-                        {sourceLabel}
-                        {card.externalId ? ` · ${card.externalId}` : ""}
-                      </span>
-                      {card.noticeType ? (
-                        <span className="shrink-0">{card.noticeType}</span>
-                      ) : null}
-                    </div>
-
-                    <Link
-                      href={`/opportunities/${card.id}`}
-                      className="block font-[family-name:var(--font-display)] text-[15px] leading-snug text-[var(--forest)] transition-colors group-hover:text-[#0c2520]"
-                    >
-                      {card.title}
-                    </Link>
-
-                    <div className="mt-2 space-y-1 text-xs text-[var(--charcoal)]/65">
-                      {card.agency ? (
-                        <p className="flex items-start gap-1.5">
-                          <MapPin
-                            size={12}
-                            className="mt-0.5 shrink-0 opacity-60"
-                          />
-                          <span className="line-clamp-2">
-                            {card.agency}
-                            {card.location ? ` · ${card.location}` : ""}
-                          </span>
-                        </p>
-                      ) : null}
-                      <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-                        {value ? (
-                          <span className="font-medium text-[var(--forest)]">
-                            {value}
-                            <span className="font-normal text-[var(--charcoal)]/45">
-                              {" "}
-                              est.
-                            </span>
-                          </span>
-                        ) : null}
-                        {due ? (
-                          <span className="inline-flex items-center gap-1">
-                            <Calendar size={12} className="opacity-60" />
-                            {due}
-                          </span>
-                        ) : null}
-                      </div>
-                      {card.ownerName ? (
-                        <p className="text-[11px] text-[var(--charcoal)]/50">
-                          Owner · {card.ownerName}
-                        </p>
-                      ) : null}
-                    </div>
-
-                    <div className="mt-3 flex flex-wrap items-center gap-1.5">
-                      {card.fitScore != null ? (
-                        <span
-                          className={cn(
-                            "rounded-md px-2 py-0.5 text-[11px] font-semibold",
-                            fitTone(card.fitScore),
-                          )}
-                        >
-                          Fit {Math.round(card.fitScore)}%
-                        </span>
-                      ) : null}
-                      {card.isSynthetic ? (
-                        <Badge variant="warn" className="text-[10px]">
-                          Synthetic
-                        </Badge>
-                      ) : null}
-                    </div>
-
-                    <form action={moveOpportunityStageForm} className="mt-3">
-                      <input type="hidden" name="opportunityId" value={card.id} />
-                      <select
-                        name="stage"
-                        defaultValue={card.stage}
-                        onChange={(e) => e.currentTarget.form?.requestSubmit()}
-                        className="h-8 w-full rounded-lg border border-[var(--forest)]/12 bg-white px-2 text-xs text-[var(--charcoal)] outline-none transition-colors focus:border-[var(--forest)]/30"
-                        aria-label="Move stage"
-                      >
-                        {stages.map((s) => (
-                          <option key={s.key} value={s.key}>
-                            Move to {s.label}
-                          </option>
-                        ))}
-                      </select>
-                    </form>
-                  </article>
-                );
-              })}
-              {column.length === 0 ? (
-                <div className="mx-0.5 flex flex-1 items-center justify-center rounded-xl border border-dashed border-[var(--forest)]/10 px-2 py-10 text-center text-xs text-[var(--charcoal)]/35">
-                  No opportunities
-                </div>
-              ) : null}
-            </div>
+    <div className="flex min-h-[420px] overflow-hidden rounded-lg border border-[var(--border)] bg-[var(--surface)]">
+      <div className="min-w-0 flex-1 overflow-x-auto p-3">
+        <DndContext
+          sensors={sensors}
+          collisionDetection={closestCorners}
+          onDragStart={onDragStart}
+          onDragEnd={onDragEnd}
+        >
+          <div className="flex gap-3">
+            {stages.map((stage) => (
+              <Column
+                key={stage.key}
+                stageKey={stage.key}
+                label={stage.label}
+                cards={byStage[stage.key] || []}
+                onOpen={setSelectedId}
+              />
+            ))}
           </div>
-        );
-      })}
+          <DragOverlay>
+            {activeCard ? (
+              <div className="w-[250px] opacity-95">
+                <CardBody card={activeCard} dragging />
+              </div>
+            ) : null}
+          </DragOverlay>
+        </DndContext>
+      </div>
+      {selected ? (
+        <DetailPanel
+          card={selected}
+          stages={stages}
+          onClose={() => setSelectedId(null)}
+          onMoved={(id, stage) => {
+            setCards((prev) =>
+              prev.map((c) => (c.id === id ? { ...c, stage } : c)),
+            );
+          }}
+        />
+      ) : null}
     </div>
   );
 }

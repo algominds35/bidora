@@ -7,7 +7,7 @@ export function PursuitBriefPanel({ brief }: { brief: PursuitBrief }) {
     <div className="space-y-4">
       <div className="rounded-lg border border-[var(--forest)]/15 bg-[var(--cloud)] px-4 py-3">
         <div className="flex flex-wrap items-center gap-2">
-          <h2 className="font-[family-name:var(--font-display)] text-xl text-[var(--forest)]">
+          <h2 className="text-xl text-[var(--forest)]">
             Pursuit brief
           </h2>
           <Badge variant="outline">{brief.knockoutCount} KO</Badge>

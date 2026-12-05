@@ -13,18 +13,14 @@ export default async function AppLayout({
   const session = await getSession();
   if (!session) redirect("/login");
 
-  // Onboarding route renders without full shell chrome for focus
-  // but still needs auth — handled per-page when orgId empty.
-
   if (!session.orgId) {
     return <>{children}</>;
   }
 
-  // Vercel /tmp SQLite: heal org rows when the JWT landed on a fresh instance
   reconcileDbSession(session);
 
   return (
-    <div className="flex h-screen overflow-hidden">
+    <div className="flex h-screen overflow-hidden bg-[var(--cloud)]">
       <a href="#main-content" className="skip-link">
         Skip to main content
       </a>
@@ -34,12 +30,12 @@ export default async function AppLayout({
         role={session.role}
         fullName={session.fullName}
       />
-      <div className="flex min-w-0 flex-1 flex-col bg-[linear-gradient(180deg,rgba(245,247,246,0.2),transparent_120px)]">
+      <div className="flex min-w-0 flex-1 flex-col">
         <ConnectionBanner />
         <Topbar session={session} />
         <main
           id="main-content"
-          className="flex-1 overflow-y-auto px-5 py-6 md:px-8"
+          className="flex-1 overflow-y-auto px-4 py-4 md:px-5"
           tabIndex={-1}
         >
           {children}
