@@ -1,5 +1,6 @@
 import { redirect } from "next/navigation";
 import { getSession } from "@/lib/auth/session";
+import { reconcileDbSession } from "@/lib/db";
 import { AppSidebar } from "@/components/shell/sidebar";
 import { Topbar } from "@/components/shell/topbar";
 import { ConnectionBanner } from "@/components/shell/connection-banner";
@@ -18,6 +19,9 @@ export default async function AppLayout({
   if (!session.orgId) {
     return <>{children}</>;
   }
+
+  // Vercel /tmp SQLite: heal org rows when the JWT landed on a fresh instance
+  reconcileDbSession(session);
 
   return (
     <div className="flex h-screen overflow-hidden">
