@@ -65,7 +65,12 @@ async function PipelineBody({
     .where(eq(orgMembers.orgId, session.orgId))
     .all();
   const memberName = Object.fromEntries(members.map((m) => [m.id, m.fullName]));
-  const failCounts = eligibilityFailCountsByOpportunity(session.orgId);
+  let failCounts: Record<string, number> = {};
+  try {
+    failCounts = eligibilityFailCountsByOpportunity(session.orgId);
+  } catch {
+    failCounts = {};
+  }
 
   const total = rows.length;
   const strongFit = rows.filter(
