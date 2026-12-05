@@ -10,16 +10,27 @@ export const DEMO_IDS = {
   memberId: "demo_member_owner",
   officeId: "demo_office_hq",
   oppId: "demo_opp_sam_001",
+  oppId2: "demo_opp_sam_002",
+  projectIds: [
+    "demo_proj_va_clinic",
+    "demo_proj_stem",
+    "demo_proj_civic",
+  ] as const,
+  employeeIds: [
+    "demo_emp_jordan",
+    "demo_emp_sam",
+    "demo_emp_casey",
+  ] as const,
 } as const;
 
 /**
- * Minimal Northridge demo seed for serverless cold starts (/tmp SQLite).
- * Uses deterministic IDs so sessions stay valid across instances.
+ * Northridge demo seed for serverless cold starts (/tmp SQLite).
+ * Deterministic IDs keep sessions valid across instances; library rows
+ * make Projects / People / matching usable without a full local seed.
  */
 export function ensureMinimalDemoSeed(
   sqlite: InstanceType<typeof Database>,
 ): void {
-  // Always ensure sources exist
   const insertSource = sqlite.prepare(
     `INSERT OR IGNORE INTO opportunity_sources (id, name, base_url) VALUES (?, ?, ?)`,
   );
@@ -52,6 +63,17 @@ export function ensureMinimalDemoSeed(
       .get(byEmail.id) as { id: string; org_id: string } | undefined;
     if (member) {
       ensureDemoStages(sqlite, member.org_id);
+      const office = sqlite
+        .prepare(
+          `SELECT id FROM org_offices WHERE org_id = ? ORDER BY is_hq DESC LIMIT 1`,
+        )
+        .get(member.org_id) as { id: string } | undefined;
+      ensureDemoLibrary(
+        sqlite,
+        member.org_id,
+        office?.id || DEMO_IDS.officeId,
+        member.id,
+      );
       return;
     }
   }
@@ -146,9 +168,192 @@ function seedStableDemo(sqlite: InstanceType<typeof Database>) {
     );
 
   ensureDemoStages(sqlite, orgId);
+  ensureDemoLibrary(sqlite, orgId, officeId, memberId);
   console.log(
     "[bidora] Bootstrapped stable demo workspace in SQLite (serverless)",
   );
+}
+
+/**
+ * Past projects + people for YOUR demo firm (Northridge).
+ * Bidora is not a directory of other companies — the library is the firm’s own
+ * project/people records used for matching, eligibility, and SF 330 fill.
+ */
+function ensureDemoLibrary(
+  sqlite: InstanceType<typeof Database>,
+  orgId: string,
+  officeId: string,
+  memberId: string,
+) {
+  const now = new Date().toISOString();
+  const projectRows: Array<{
+    id: string;
+    name: string;
+    ownerClient: string;
+    city: string;
+    state: string;
+    year: number;
+    cost: number;
+    fee: number;
+    typology: string;
+    disciplines: string[];
+    summary: string;
+    score: number;
+  }> = [
+    {
+      id: DEMO_IDS.projectIds[0],
+      name: "Mountain View VA Outpatient Clinic Expansion",
+      ownerClient: "Dept. of Veterans Affairs",
+      city: "Aurora",
+      state: "CO",
+      year: 2023,
+      cost: 48_000_000,
+      fee: 3_200_000,
+      typology: "healthcare",
+      disciplines: ["architecture", "mep"],
+      summary:
+        "40,000 SF outpatient clinic expansion including exam suites and pharmacy.",
+      score: 82,
+    },
+    {
+      id: DEMO_IDS.projectIds[1],
+      name: "Front Range Community College STEM Building",
+      ownerClient: "Colorado Community College System",
+      city: "Westminster",
+      state: "CO",
+      year: 2022,
+      cost: 62_000_000,
+      fee: 4_100_000,
+      typology: "education",
+      disciplines: ["architecture", "structural", "civil"],
+      summary:
+        "New STEM academic building with labs, collaborative learning, and plaza.",
+      score: 74,
+    },
+    {
+      id: DEMO_IDS.projectIds[2],
+      name: "City of Boulder Civic Campus Renovation",
+      ownerClient: "City of Boulder",
+      city: "Boulder",
+      state: "CO",
+      year: 2021,
+      cost: 28_500_000,
+      fee: 1_850_000,
+      typology: "civic",
+      disciplines: ["architecture", "civil"],
+      summary: "Phased renovation of civic campus with accessibility upgrades.",
+      score: 68,
+    },
+  ];
+
+  const insertProject = sqlite.prepare(
+    `INSERT OR IGNORE INTO projects (
+      id, org_id, name, owner_client, location_city, location_state, completion_year,
+      construction_cost, firm_fee, firm_role, typology, disciplines, scope_summary,
+      relevance_tags, completeness_score, review_status, import_source, is_synthetic, created_at, updated_at
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'prime', ?, ?, ?, ?, ?, 'verified', 'demo', 1, ?, ?)`,
+  );
+  for (const p of projectRows) {
+    insertProject.run(
+      p.id,
+      orgId,
+      p.name,
+      p.ownerClient,
+      p.city,
+      p.state,
+      p.year,
+      p.cost,
+      p.fee,
+      p.typology,
+      JSON.stringify(p.disciplines),
+      p.summary,
+      JSON.stringify([p.typology, "federal-adjacent"]),
+      p.score,
+      now,
+      now,
+    );
+  }
+
+  const people: Array<{
+    id: string;
+    fullName: string;
+    title: string;
+    years: number;
+    withFirm: number;
+    disciplines: string[];
+  }> = [
+    {
+      id: DEMO_IDS.employeeIds[0],
+      fullName: "Jordan Blake",
+      title: "Principal Architect",
+      years: 22,
+      withFirm: 11,
+      disciplines: ["architecture"],
+    },
+    {
+      id: DEMO_IDS.employeeIds[1],
+      fullName: "Sam Okonkwo",
+      title: "Structural Engineering Lead",
+      years: 18,
+      withFirm: 7,
+      disciplines: ["structural"],
+    },
+    {
+      id: DEMO_IDS.employeeIds[2],
+      fullName: "Casey Nguyen",
+      title: "Proposal Manager",
+      years: 12,
+      withFirm: 5,
+      disciplines: ["architecture"],
+    },
+  ];
+
+  const insertPerson = sqlite.prepare(
+    `INSERT OR IGNORE INTO employees (
+      id, org_id, full_name, title, office_id, years_experience, years_with_firm,
+      disciplines, licenses, resume_summary, review_status, import_source,
+      is_synthetic, is_active
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'verified', 'demo', 1, 1)`,
+  );
+  for (const person of people) {
+    insertPerson.run(
+      person.id,
+      orgId,
+      person.fullName,
+      person.title,
+      officeId,
+      person.years,
+      person.withFirm,
+      JSON.stringify(person.disciplines),
+      JSON.stringify([{ state: "CO", type: "PE/RA" }]),
+      `${person.title} with ${person.years} years of experience.`,
+    );
+  }
+
+  sqlite
+    .prepare(
+      `INSERT OR IGNORE INTO opportunities (
+        id, org_id, source_id, external_id, title, agency, location, due_at,
+        naics, psc, summary, stage, owner_member_id, fit_score, notice_type,
+        solicitation_number, is_synthetic, saved_at, created_at, updated_at
+      ) VALUES (?, ?, 'sam_gov', 'DEMO-SAM-002', ?, ?, ?, ?, ?, ?, ?, 'new', ?, 71,
+        'Sources Sought', 'DEMO-SAM-002', 1, ?, ?, ?)`,
+    )
+    .run(
+      DEMO_IDS.oppId2,
+      orgId,
+      "Indefinite Delivery A/E — Multi-State Transportation Corridor",
+      "Federal Highway Administration",
+      "Denver, CO / Multi-state",
+      new Date(Date.now() + 35 * 86400000).toISOString(),
+      JSON.stringify(["541330"]),
+      JSON.stringify(["C211"]),
+      "[SYNTHETIC DEMO — not live SAM.gov] Sources sought for multi-discipline A/E on corridor improvements.",
+      memberId,
+      now,
+      now,
+      now,
+    );
 }
 
 function ensureDemoStages(
@@ -196,6 +401,7 @@ function ensureDemoOrgGraph(
         new Date().toISOString(),
       );
   }
+  ensureDemoLibrary(sqlite, orgId, DEMO_IDS.officeId, memberId);
 }
 
 /**
@@ -213,10 +419,21 @@ export function reconcileSessionOrg(
     .get(session.orgId) as { id: string } | undefined;
   if (org) {
     ensureDemoStages(sqlite, session.orgId);
+    if (
+      session.isDemo ||
+      session.email === "demo@bidora.local" ||
+      session.orgId === DEMO_IDS.orgId
+    ) {
+      ensureDemoLibrary(
+        sqlite,
+        session.orgId,
+        DEMO_IDS.officeId,
+        session.memberId || DEMO_IDS.memberId,
+      );
+    }
     return;
   }
 
-  // Prefer stable demo if this is the demo identity
   if (
     session.isDemo ||
     session.email === "demo@bidora.local" ||
@@ -226,7 +443,6 @@ export function reconcileSessionOrg(
     return;
   }
 
-  // Recreate stub org matching the JWT ids so pages don't FK-fail
   const now = new Date().toISOString();
   sqlite
     .prepare(
