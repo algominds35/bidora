@@ -170,19 +170,23 @@ export function opportunityContentText(
   orgId: string,
   opportunityId: string,
 ): string {
-  const reqs = db
-    .select()
-    .from(opportunityRequirements)
-    .where(
-      and(
-        eq(opportunityRequirements.orgId, orgId),
-        eq(opportunityRequirements.opportunityId, opportunityId),
-      ),
-    )
-    .all();
-  return reqs
-    .map((r) => `${r.label} ${r.detail || ""} ${r.citationText || ""}`)
-    .join("\n");
+  try {
+    const reqs = db
+      .select()
+      .from(opportunityRequirements)
+      .where(
+        and(
+          eq(opportunityRequirements.orgId, orgId),
+          eq(opportunityRequirements.opportunityId, opportunityId),
+        ),
+      )
+      .all();
+    return reqs
+      .map((r) => `${r.label} ${r.detail || ""} ${r.citationText || ""}`)
+      .join("\n");
+  } catch {
+    return "";
+  }
 }
 
 export { parseJsonArray };

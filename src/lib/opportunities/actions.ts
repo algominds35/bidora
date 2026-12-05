@@ -197,19 +197,51 @@ export async function syncSamGovSearch(
       };
     }
 
+    const {
+      ensureNeonOrgScaffold,
+      neonOpportunitiesEnabled,
+      upsertNeonOpportunityForOrg,
+    } = await import("@/lib/db/neon-opportunities");
+    const useNeon = neonOpportunitiesEnabled();
+    if (useNeon) {
+      await ensureNeonOrgScaffold({
+        orgId: session.orgId,
+        orgName: session.orgName,
+        orgSlug: session.orgSlug,
+      });
+    }
+
     let created = 0;
     let duplicates = 0;
     let failed = 0;
     for (const item of page.items) {
+      const liveItem = { ...item, isSynthetic: false as const };
       try {
-        // Never allow synthetic flag on live SAM rows
-        const result = upsertOpportunityForOrg(
-          session.orgId,
-          { ...item, isSynthetic: false },
-          { actorUserId: session.userId, stage: "new" },
-        );
-        if (result.created) created += 1;
-        if (result.duplicate) duplicates += 1;
+        if (useNeon) {
+          const result = await upsertNeonOpportunityForOrg(
+            session.orgId,
+            liveItem,
+            { stage: "new" },
+          );
+          if (result.created) created += 1;
+          if (result.duplicate) duplicates += 1;
+          // Best-effort mirror onto this instance's SQLite for same-request UI.
+          try {
+            upsertOpportunityForOrg(session.orgId, liveItem, {
+              actorUserId: session.userId,
+              stage: "new",
+            });
+          } catch {
+            /* ignore sqlite mirror */
+          }
+        } else {
+          const result = upsertOpportunityForOrg(session.orgId, liveItem, {
+            actorUserId: session.userId,
+            stage: "new",
+          });
+          if (result.created) created += 1;
+          if (result.duplicate) duplicates += 1;
+        }
       } catch (err) {
         failed += 1;
         console.error(
@@ -260,7 +292,7 @@ export async function syncSamGovSearch(
 
     return {
       ok: true,
-      message: `SAM.gov sync: ${created} new, ${duplicates} updated${failed ? `, ${failed} failed` : ""}.`,
+      message: `SAM.gov sync: ${created} new, ${duplicates} updated${failed ? `, ${failed} failed` : ""}${useNeon ? " (Neon durable)" : ""}.`,
     };
   } catch (err) {
     console.error(

@@ -121,6 +121,17 @@ export async function ensureNeonSchema(): Promise<{
       status text not null default 'active',
       created_at timestamptz not null default now()
     )`;
+    await sql`create table if not exists opportunity_sources (
+      id text primary key,
+      name text not null,
+      base_url text
+    )`;
+    await sql`insert into opportunity_sources (id, name, base_url)
+      values ('sam_gov', 'SAM.gov', 'https://sam.gov')
+      on conflict (id) do nothing`;
+    await sql`insert into opportunity_sources (id, name, base_url)
+      values ('manual', 'Manual / Invited', null)
+      on conflict (id) do nothing`;
     await sql`create table if not exists opportunities (
       id text primary key,
       org_id text not null references orgs(id),
@@ -129,8 +140,8 @@ export async function ensureNeonSchema(): Promise<{
       title text not null,
       agency text,
       location text,
-      due_at timestamptz,
-      posted_at timestamptz,
+      due_at text,
+      posted_at text,
       naics text,
       psc text,
       summary text,
@@ -139,18 +150,27 @@ export async function ensureNeonSchema(): Promise<{
       fit_score double precision,
       notice_type text,
       solicitation_number text,
+      source_url text,
       estimated_value double precision,
       set_aside text,
       is_synthetic boolean not null default false,
-      dismissed_at timestamptz,
-      saved_at timestamptz,
-      created_at timestamptz not null default now(),
-      updated_at timestamptz not null default now()
+      dismissed_at text,
+      saved_at text,
+      created_at text not null default to_char(now() at time zone 'utc', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'),
+      updated_at text not null default to_char(now() at time zone 'utc', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')
     )`;
+    await sql`alter table opportunities add column if not exists source_url text`;
     await sql`create index if not exists opportunities_org_idx on opportunities(org_id)`;
+    await sql`create unique index if not exists opportunities_org_source_ext
+      on opportunities(org_id, source_id, external_id)`;
     await sql`insert into schema_migrations (id) values ('neon_core_v1')
       on conflict (id) do nothing`;
-    return { ok: true, detail: "Neon core schema ensured (neon_core_v1)" };
+    await sql`insert into schema_migrations (id) values ('neon_opportunities_v2')
+      on conflict (id) do nothing`;
+    return {
+      ok: true,
+      detail: "Neon schema ensured (neon_core_v1 + neon_opportunities_v2)",
+    };
   } catch (err) {
     return {
       ok: false,

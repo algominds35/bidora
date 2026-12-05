@@ -37,23 +37,32 @@ export function listPipelineOpportunities(orgId: string) {
     .all();
 }
 
-export function listDiscoverOpportunities(
+function scoreAndFilterDiscoverRows<
+  T extends {
+    id: string;
+    title: string;
+    agency: string | null;
+    location: string | null;
+    summary: string | null;
+    naics: string | null;
+    psc: string | null;
+    setAside: string | null;
+    estimatedValue: number | null;
+    noticeType: string | null;
+    dismissedAt: string | null;
+    sourceId: string;
+  },
+>(
   orgId: string,
+  rows: T[],
   filters: SearchProfileFilters & {
     includeDismissed?: boolean;
     sourceId?: string;
-  } = {},
+  },
 ) {
-  const rows = db
-    .select()
-    .from(opportunities)
-    .where(eq(opportunities.orgId, orgId))
-    .orderBy(desc(opportunities.postedAt))
-    .all()
-    .filter((r) => filters.includeDismissed || !r.dismissedAt)
-    .filter((r) => !filters.sourceId || r.sourceId === filters.sourceId);
-
   return rows
+    .filter((r) => filters.includeDismissed || !r.dismissedAt)
+    .filter((r) => !filters.sourceId || r.sourceId === filters.sourceId)
     .map((r) => {
       const matchable = {
         title: r.title,
@@ -68,7 +77,12 @@ export function listDiscoverOpportunities(
         contentText: opportunityContentText(orgId, r.id),
       };
       const match = scoreOpportunityMatch(matchable, filters);
-      return { ...r, matchScore: match.score, matchHits: match.hits, matchMode: match.mode };
+      return {
+        ...r,
+        matchScore: match.score,
+        matchHits: match.hits,
+        matchMode: match.mode,
+      };
     })
     .filter((r) =>
       opportunityMatchesFilters(
@@ -90,6 +104,47 @@ export function listDiscoverOpportunities(
           : 0,
       ),
     );
+}
+
+export function listDiscoverOpportunities(
+  orgId: string,
+  filters: SearchProfileFilters & {
+    includeDismissed?: boolean;
+    sourceId?: string;
+  } = {},
+) {
+  const rows = db
+    .select()
+    .from(opportunities)
+    .where(eq(opportunities.orgId, orgId))
+    .orderBy(desc(opportunities.postedAt))
+    .all();
+
+  return scoreAndFilterDiscoverRows(orgId, rows, filters);
+}
+
+/** Prefer Neon durable store when DATABASE_DRIVER=postgres. */
+export async function listDiscoverOpportunitiesDurable(
+  orgId: string,
+  filters: SearchProfileFilters & {
+    includeDismissed?: boolean;
+    sourceId?: string;
+  } = {},
+) {
+  const { neonOpportunitiesEnabled, listNeonOpportunitiesForOrg } =
+    await import("@/lib/db/neon-opportunities");
+  if (neonOpportunitiesEnabled()) {
+    try {
+      const neonRows = await listNeonOpportunitiesForOrg(orgId);
+      return scoreAndFilterDiscoverRows(orgId, neonRows, filters);
+    } catch (err) {
+      console.error(
+        "[bidora] neon discover list failed; falling back to SQLite",
+        err instanceof Error ? err.message : err,
+      );
+    }
+  }
+  return listDiscoverOpportunities(orgId, filters);
 }
 
 export function getOpportunity(orgId: string, id: string) {

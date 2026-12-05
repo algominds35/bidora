@@ -85,11 +85,15 @@ export default async function IntegrationsPage() {
       name: "Database (query path)",
       detail: runtime.note,
       ok: true,
-      label: "SQLite",
+      label: runtime.queryDriver === "postgres" ? "Neon" : "SQLite",
     },
     {
       name: "Neon Postgres (durable)",
-      detail: neonDetail,
+      detail:
+        neonDetail +
+        (runtime.queryDriver === "postgres"
+          ? " · Discover/SAM sync reads+writes Neon"
+          : " · Set DATABASE_DRIVER=postgres after DATABASE_URL to cut over Discover"),
       ok: neonOk,
       label: neonOk ? "Reachable" : neonConfigured() ? "Error" : "Setup needed",
     },

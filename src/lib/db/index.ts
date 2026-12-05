@@ -49,14 +49,19 @@ export type Db = typeof db;
 export { schema, sqlitePath };
 
 export function getDatabaseRuntimeInfo() {
+  const neonPreferred = prefersPostgresDriver() && neonConfigured();
   return {
-    queryDriver: "sqlite" as const,
-    preferredDriver: prefersPostgresDriver() ? ("postgres" as const) : ("sqlite" as const),
+    queryDriver: neonPreferred ? ("postgres" as const) : ("sqlite" as const),
+    preferredDriver: prefersPostgresDriver()
+      ? ("postgres" as const)
+      : ("sqlite" as const),
     neonConfigured: neonConfigured(),
     sqlitePath,
-    note: prefersPostgresDriver()
-      ? "Neon preferred for durability; request path still uses SQLite until async cutover. Probe/schema via lib/db/neon.ts."
-      : "SQLite query path (local or Vercel /tmp).",
+    note: neonPreferred
+      ? "Neon durable for Discover/SAM sync opportunities; other modules still use SQLite until full cutover."
+      : prefersPostgresDriver()
+        ? "DATABASE_DRIVER=postgres set but DATABASE_URL is missing or not postgresql:// — still on SQLite /tmp."
+        : "SQLite query path (local or Vercel /tmp). Set Neon DATABASE_URL + DATABASE_DRIVER=postgres for durable Discover.",
   };
 }
 
