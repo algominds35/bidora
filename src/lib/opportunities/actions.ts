@@ -67,9 +67,22 @@ export async function createManualOpportunity(
   redirect(`/opportunities/${result.id}`);
 }
 
+export type SavePipelineSnapshot = {
+  sourceId?: string | null;
+  externalId?: string | null;
+  title?: string | null;
+  agency?: string | null;
+  location?: string | null;
+  dueAt?: string | null;
+  noticeType?: string | null;
+  summary?: string | null;
+  isSynthetic?: boolean;
+};
+
 export async function saveOpportunityToPipeline(
   opportunityId: string,
   stage = "triage",
+  snapshot?: SavePipelineSnapshot,
 ): Promise<ActionState> {
   const session = await requireOrgSession();
   authorize(session, "content.edit");
@@ -79,26 +92,14 @@ export async function saveOpportunityToPipeline(
     : "triage";
 
   const {
+    ensureNeonOrgScaffold,
     neonOpportunitiesEnabled,
     saveNeonOpportunityToPipeline,
+    upsertNeonOpportunityToPipeline,
   } = await import("@/lib/db/neon-opportunities");
 
   let savedSomewhere = false;
-
-  if (neonOpportunitiesEnabled()) {
-    try {
-      savedSomewhere = await saveNeonOpportunityToPipeline(
-        session.orgId,
-        opportunityId,
-        { stage: safeStage, ownerMemberId: session.memberId },
-      );
-    } catch (err) {
-      console.error(
-        "[bidora] neon save to pipeline failed",
-        err instanceof Error ? err.message : err,
-      );
-    }
-  }
+  let durableId = opportunityId;
 
   const row = db
     .select()
@@ -110,6 +111,48 @@ export async function saveOpportunityToPipeline(
       ),
     )
     .get();
+
+  const snap = {
+    sourceId: snapshot?.sourceId || row?.sourceId || "sam_gov",
+    externalId: snapshot?.externalId || row?.externalId || "",
+    title: snapshot?.title || row?.title || "Untitled opportunity",
+    agency: snapshot?.agency ?? row?.agency ?? null,
+    location: snapshot?.location ?? row?.location ?? null,
+    dueAt: snapshot?.dueAt ?? row?.dueAt ?? null,
+    noticeType: snapshot?.noticeType ?? row?.noticeType ?? null,
+    summary: snapshot?.summary ?? row?.summary ?? null,
+    isSynthetic: snapshot?.isSynthetic ?? Boolean(row?.isSynthetic),
+  };
+
+  if (neonOpportunitiesEnabled()) {
+    try {
+      await ensureNeonOrgScaffold({
+        orgId: session.orgId,
+        orgName: session.orgName,
+        orgSlug: session.orgSlug,
+      });
+      if (snap.externalId) {
+        const upserted = await upsertNeonOpportunityToPipeline(
+          session.orgId,
+          snap,
+          { stage: safeStage, ownerMemberId: session.memberId },
+        );
+        durableId = upserted.id;
+        savedSomewhere = true;
+      } else {
+        savedSomewhere = await saveNeonOpportunityToPipeline(
+          session.orgId,
+          opportunityId,
+          { stage: safeStage, ownerMemberId: session.memberId },
+        );
+      }
+    } catch (err) {
+      console.error(
+        "[bidora] neon save to pipeline failed",
+        err instanceof Error ? err.message : err,
+      );
+    }
+  }
 
   if (row) {
     db.update(opportunities)
@@ -123,19 +166,53 @@ export async function saveOpportunityToPipeline(
       .where(eq(opportunities.id, opportunityId))
       .run();
     savedSomewhere = true;
+  } else if (snap.externalId) {
+    // Persist on this instance too so Discover Stage flips even before Neon.
+    try {
+      const { upsertOpportunityForOrg } = await import(
+        "@/lib/opportunities/upsert"
+      );
+      const local = upsertOpportunityForOrg(
+        session.orgId,
+        {
+          sourceId: snap.sourceId,
+          externalId: snap.externalId,
+          title: snap.title,
+          agency: snap.agency,
+          location: snap.location,
+          dueAt: snap.dueAt,
+          noticeType: snap.noticeType,
+          summary: snap.summary,
+          isSynthetic: snap.isSynthetic,
+        },
+        { actorUserId: session.userId, stage: safeStage },
+      );
+      durableId = local.id;
+      savedSomewhere = true;
+    } catch (err) {
+      console.error(
+        "[bidora] sqlite save mirror failed",
+        err instanceof Error ? err.message : err,
+      );
+    }
   }
 
   if (!savedSomewhere) {
     return {
       error:
-        "Could not save that notice (it may only exist on another server). Sync SAM.gov again, then Save.",
+        "Could not save that notice. Sync SAM.gov again, then click Save.",
     };
   }
 
   revalidatePath("/opportunities");
   revalidatePath("/opportunities/discover");
-  revalidatePath(`/opportunities/${opportunityId}`);
-  return { ok: true, message: "Saved to pipeline." };
+  revalidatePath(`/opportunities/${durableId}`);
+  return {
+    ok: true,
+    message: neonOpportunitiesEnabled()
+      ? "Saved to pipeline."
+      : "Saved on this server. Set Neon DATABASE_URL so Pipeline stays filled after refresh.",
+  };
 }
 
 export async function dismissOpportunity(

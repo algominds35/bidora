@@ -5,11 +5,7 @@
 import { neon } from "@neondatabase/serverless";
 import { nanoid } from "nanoid";
 import type { NormalizedOpportunity } from "@/lib/integrations/procurement/types";
-import {
-  ensureNeonSchema,
-  neonConfigured,
-  prefersPostgresDriver,
-} from "./neon";
+import { ensureNeonSchema, neonConfigured } from "./neon";
 
 export type NeonOpportunityRow = {
   id: string;
@@ -49,14 +45,11 @@ function postgresUrl(): string | null {
 
 /**
  * Prefer Neon for opportunity Sync/Discover/Save/Pipeline whenever a Postgres
- * DATABASE_URL is set. DRIVER=postgres still marks full cutover preference, but
- * forgetting it must not leave Save on /tmp SQLite while Sync wrote Neon (or
- * the reverse across Vercel instances).
+ * DATABASE_URL is set. Do not require DATABASE_DRIVER — forgetting that flag
+ * was leaving Discover on one /tmp SQLite instance and Pipeline on another.
  */
 export function neonOpportunitiesEnabled(): boolean {
-  if (!neonConfigured()) return false;
-  // Prefer explicit cutover flag; still use Neon on Vercel when URL alone is set.
-  return prefersPostgresDriver() || process.env.VERCEL === "1";
+  return neonConfigured();
 }
 
 function sqlClient() {
@@ -227,6 +220,47 @@ export async function saveNeonOpportunityToPipeline(
     returning id
   `;
   return Array.isArray(updated) && updated.length > 0;
+}
+
+export type NeonSaveSnapshot = {
+  sourceId: string;
+  externalId: string;
+  title: string;
+  agency?: string | null;
+  location?: string | null;
+  dueAt?: string | null;
+  noticeType?: string | null;
+  summary?: string | null;
+  isSynthetic?: boolean;
+};
+
+/**
+ * Upsert by (org, source, externalId) then mark Triage. Used when Discover
+ * only has a SQLite row id that does not exist in Neon yet.
+ */
+export async function upsertNeonOpportunityToPipeline(
+  orgId: string,
+  snapshot: NeonSaveSnapshot,
+  opts: { stage: string; ownerMemberId: string | null },
+): Promise<{ id: string }> {
+  const item: NormalizedOpportunity = {
+    sourceId: snapshot.sourceId || "sam_gov",
+    externalId: snapshot.externalId,
+    title: snapshot.title,
+    agency: snapshot.agency ?? null,
+    location: snapshot.location ?? null,
+    dueAt: snapshot.dueAt ?? null,
+    noticeType: snapshot.noticeType ?? null,
+    summary: snapshot.summary ?? null,
+    isSynthetic: Boolean(snapshot.isSynthetic),
+    naics: [],
+    psc: [],
+  };
+  const upserted = await upsertNeonOpportunityForOrg(orgId, item, {
+    stage: opts.stage,
+  });
+  await saveNeonOpportunityToPipeline(orgId, upserted.id, opts);
+  return { id: upserted.id };
 }
 
 export async function dismissNeonOpportunity(
