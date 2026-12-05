@@ -1,7 +1,7 @@
 import type Database from "better-sqlite3";
 import { hashSync } from "bcryptjs";
 import { nanoid } from "nanoid";
-import { DEMO_ORG_SLUG } from "@/lib/constants";
+import { DEMO_ORG_SLUG, OPPORTUNITY_STAGES, STAGE_LABELS } from "@/lib/constants";
 
 /**
  * Minimal Northridge demo seed for serverless cold starts (/tmp SQLite).
@@ -109,6 +109,15 @@ export function ensureMinimalDemoSeed(
       now,
       now,
     );
+
+  OPPORTUNITY_STAGES.forEach((key, i) => {
+    sqlite
+      .prepare(
+        `INSERT INTO pipeline_stages (id, org_id, stage_key, label, sort_order, is_active)
+         VALUES (?, ?, ?, ?, ?, 1)`,
+      )
+      .run(nanoid(), orgId, key, STAGE_LABELS[key], i);
+  });
 
   console.log(
     "[bidora] Bootstrapped minimal demo workspace in SQLite (serverless cold start)",
