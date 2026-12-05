@@ -5,6 +5,7 @@ import { revalidatePath } from "next/cache";
 import { nanoid } from "nanoid";
 import { authorize } from "@/lib/auth/rbac";
 import { getSession } from "@/lib/auth/session";
+import { OPPORTUNITY_STAGES } from "@/lib/constants";
 import { createNotification } from "@/lib/notifications/service";
 import { db } from "@/lib/db";
 import {
