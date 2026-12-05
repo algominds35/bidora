@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState, useTransition } from "react";
 import Link from "next/link";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import {
   DndContext,
   DragOverlay,
@@ -91,12 +92,12 @@ function formatValue(v: number | null) {
 function CardBody({
   card,
   dragging,
-  onOpen,
+  selected,
   dragHandleProps,
 }: {
   card: KanbanCard;
   dragging?: boolean;
-  onOpen?: () => void;
+  selected?: boolean;
   dragHandleProps?: Record<string, unknown>;
 }) {
   const due = formatDue(card.dueAt);
@@ -111,18 +112,10 @@ function CardBody({
   return (
     <div
       className={cn(
-        "cursor-pointer rounded-md border border-[var(--border)] bg-[var(--surface)] p-2",
+        "rounded-md border border-[var(--border)] bg-[var(--surface)] p-2",
         dragging && "border-[var(--forest)] ring-1 ring-[var(--forest)]/30",
+        selected && "border-[var(--forest)] ring-1 ring-[var(--forest)]/20",
       )}
-      onClick={onOpen}
-      onKeyDown={(e) => {
-        if (e.key === "Enter" || e.key === " ") {
-          e.preventDefault();
-          onOpen?.();
-        }
-      }}
-      role="button"
-      tabIndex={0}
     >
       <div className="mb-1 flex items-center justify-between gap-2 text-[10px] uppercase tracking-[0.05em] text-[var(--muted)]">
         <span className="truncate font-medium">
@@ -133,16 +126,21 @@ function CardBody({
           type="button"
           className="cursor-grab rounded p-0.5 text-[var(--muted)] hover:bg-[var(--cloud)] active:cursor-grabbing"
           aria-label="Drag card"
-          onClick={(e) => e.stopPropagation()}
           {...dragHandleProps}
         >
           <GripVertical size={12} />
         </button>
       </div>
 
-      <p className="line-clamp-2 text-left text-[12px] font-semibold leading-snug text-[var(--charcoal)]">
+      <Link
+        href={`/opportunities?selected=${encodeURIComponent(card.id)}`}
+        data-testid="open-opportunity-detail"
+        data-opp-id={card.id}
+        className="line-clamp-2 text-left text-[12px] font-semibold leading-snug text-[var(--charcoal)] hover:text-[var(--forest)]"
+        scroll={false}
+      >
         {card.title}
-      </p>
+      </Link>
 
       <div className="mt-1.5 space-y-0.5 text-[11px] text-[var(--muted)]">
         {card.agency ? (
@@ -185,10 +183,10 @@ function CardBody({
 
 function SortableCard({
   card,
-  onOpen,
+  selected,
 }: {
   card: KanbanCard;
-  onOpen: () => void;
+  selected?: boolean;
 }) {
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } =
     useSortable({ id: card.id, data: { stage: card.stage } });
@@ -202,9 +200,14 @@ function SortableCard({
         opacity: isDragging ? 0.4 : 1,
       }}
       className="touch-none"
+      data-kanban-card={card.id}
       {...attributes}
     >
-      <CardBody card={card} onOpen={onOpen} dragHandleProps={listeners} />
+      <CardBody
+        card={card}
+        selected={selected}
+        dragHandleProps={listeners as Record<string, unknown>}
+      />
     </div>
   );
 }
@@ -213,12 +216,12 @@ function Column({
   stageKey,
   label,
   cards,
-  onOpen,
+  selectedId,
 }: {
   stageKey: string;
   label: string;
   cards: KanbanCard[];
-  onOpen: (id: string) => void;
+  selectedId: string | null;
 }) {
   const { setNodeRef, isOver } = useDroppable({ id: `col-${stageKey}` });
   return (
@@ -252,7 +255,7 @@ function Column({
             <SortableCard
               key={card.id}
               card={card}
-              onOpen={() => onOpen(card.id)}
+              selected={selectedId === card.id}
             />
           ))}
           {cards.length === 0 ? (
@@ -417,10 +420,13 @@ export function PipelineKanban({
   stages: Array<{ key: string; label: string }>;
   cards: KanbanCard[];
 }) {
+  const router = useRouter();
+  const pathname = usePathname();
+  const searchParams = useSearchParams();
   const [cards, setCards] = useState(initialCards);
   const [activeId, setActiveId] = useState<string | null>(null);
-  const [selectedId, setSelectedId] = useState<string | null>(null);
   const [, startTransition] = useTransition();
+  const selectedId = searchParams.get("selected");
 
   useEffect(() => {
     setCards(initialCards);
@@ -442,6 +448,13 @@ export function PipelineKanban({
 
   const activeCard = cards.find((c) => c.id === activeId) || null;
   const selected = cards.find((c) => c.id === selectedId) || null;
+
+  function clearSelected() {
+    const params = new URLSearchParams(searchParams.toString());
+    params.delete("selected");
+    const qs = params.toString();
+    router.replace(qs ? `${pathname}?${qs}` : pathname, { scroll: false });
+  }
 
   function onDragStart(event: DragStartEvent) {
     setActiveId(String(event.active.id));
@@ -491,7 +504,7 @@ export function PipelineKanban({
                 stageKey={stage.key}
                 label={stage.label}
                 cards={byStage[stage.key] || []}
-                onOpen={setSelectedId}
+                selectedId={selectedId}
               />
             ))}
           </div>
@@ -508,7 +521,7 @@ export function PipelineKanban({
         <DetailPanel
           card={selected}
           stages={stages}
-          onClose={() => setSelectedId(null)}
+          onClose={clearSelected}
           onMoved={(id, stage) => {
             setCards((prev) =>
               prev.map((c) => (c.id === id ? { ...c, stage } : c)),
