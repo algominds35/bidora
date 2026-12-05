@@ -77,7 +77,7 @@ export function AppSidebar({
         </button>
       </div>
 
-      <nav className="flex flex-1 flex-col gap-1 px-2">
+      <nav className="flex flex-1 flex-col gap-1 px-2" aria-label="Primary">
         {APP_NAV.map((item) => {
           const Icon = ICONS[item.icon];
           const active =

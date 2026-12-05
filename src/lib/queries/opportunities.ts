@@ -86,11 +86,13 @@ export function listDiscoverOpportunities(
 }
 
 export function getOpportunity(orgId: string, id: string) {
-  return db
-    .select()
-    .from(opportunities)
-    .where(and(eq(opportunities.id, id), eq(opportunities.orgId, orgId)))
-    .get();
+  return (
+    db
+      .select()
+      .from(opportunities)
+      .where(and(eq(opportunities.id, id), eq(opportunities.orgId, orgId)))
+      .get() ?? null
+  );
 }
 
 export function listOpportunityDocuments(orgId: string, opportunityId: string) {

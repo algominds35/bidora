@@ -11,11 +11,15 @@ export function ConnectionBanner() {
   if (missing.length === 0) return null;
 
   return (
-    <div className="border-b border-amber-200/80 bg-amber-50 px-5 py-2 text-xs text-amber-950">
+    <div
+      role="status"
+      className="border-b border-amber-300 bg-amber-100 px-5 py-2 text-xs text-amber-950"
+    >
       <strong className="font-semibold">Setup needed:</strong>{" "}
-      {missing.join(" · ")} credentials are not configured. Phase 1 runs with{" "}
-      <strong>Local Dev Auth</strong> and SQLite. Add keys in{" "}
-      <code className="rounded bg-amber-100 px-1">.env.local</code> when ready.
+      {missing.join(" · ")} credentials are not configured. Local Dev Auth +
+      SQLite are active. Add keys in{" "}
+      <code className="rounded bg-amber-200 px-1 text-amber-950">.env.local</code>{" "}
+      when ready.
     </div>
   );
 }

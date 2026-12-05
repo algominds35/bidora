@@ -21,7 +21,8 @@ export function samGovApiKey(): string | null {
   return key || null;
 }
 
-function mapSamNotice(raw: Record<string, unknown>): NormalizedOpportunity {
+/** Exported for unit tests — maps a SAM Opportunities API row. */
+export function mapSamNotice(raw: Record<string, unknown>): NormalizedOpportunity {
   const naicsCodes: string[] = [];
   const naics = raw.naicsCode ?? raw.naics;
   if (typeof naics === "string") naicsCodes.push(naics);
@@ -85,7 +86,22 @@ function mapSamNotice(raw: Record<string, unknown>): NormalizedOpportunity {
   };
 }
 
-async function fetchSamPage(
+/** Collapse duplicate externalIds within a page (keep first). */
+export function dedupeByExternalId(
+  items: NormalizedOpportunity[],
+): NormalizedOpportunity[] {
+  const seen = new Set<string>();
+  const out: NormalizedOpportunity[] = [];
+  for (const item of items) {
+    if (!item.externalId || seen.has(item.externalId)) continue;
+    seen.add(item.externalId);
+    out.push(item);
+  }
+  return out;
+}
+
+/** Exported for unit tests — retries on 429/5xx with exponential backoff. */
+export async function fetchSamPage(
   apiKey: string,
   query: SearchQuery,
   attempt = 0,
@@ -159,7 +175,9 @@ async function fetchSamPage(
   };
 
   const rows = data.opportunitiesData ?? [];
-  const items = rows.map(mapSamNotice).filter((i) => i.externalId);
+  const items = dedupeByExternalId(
+    rows.map(mapSamNotice).filter((i) => i.externalId),
+  );
 
   return {
     items,

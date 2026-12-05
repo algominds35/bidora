@@ -41,6 +41,32 @@ body {
   font-family: var(--font-sans), ui-sans-serif, system-ui, sans-serif;
 }
 
+/* Accessibility: stronger muted text than /55 for WCAG-ish contrast on cloud bg */
+.text-muted,
+\[\&_\.text-muted\] {
+  color: color-mix(in srgb, var(--charcoal) 72%, transparent);
+}
+
+:focus-visible {
+  outline: 2px solid var(--forest);
+  outline-offset: 2px;
+}
+
+.skip-link {
+  position: absolute;
+  left: -9999px;
+  top: 0;
+  z-index: 100;
+  padding: 0.5rem 1rem;
+  background: var(--forest);
+  color: var(--cloud);
+}
+
+.skip-link:focus {
+  left: 0.75rem;
+  top: 0.75rem;
+}
+
 ::selection {
   background: color-mix(in srgb, var(--mint) 55%, white);
   color: var(--forest);

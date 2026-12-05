@@ -21,6 +21,9 @@ export default async function AppLayout({
 
   return (
     <div className="flex h-screen overflow-hidden">
+      <a href="#main-content" className="skip-link">
+        Skip to main content
+      </a>
       <AppSidebar
         orgName={session.orgName}
         isDemo={session.isDemo}
@@ -29,7 +32,9 @@ export default async function AppLayout({
       <div className="flex min-w-0 flex-1 flex-col">
         <ConnectionBanner />
         <Topbar session={session} />
-        <main className="flex-1 overflow-y-auto p-6">{children}</main>
+        <main id="main-content" className="flex-1 overflow-y-auto p-6" tabIndex={-1}>
+          {children}
+        </main>
       </div>
     </div>
   );

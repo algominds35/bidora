@@ -4,7 +4,7 @@
 
 US A/E public-procurement win platform for mid-size architecture & engineering firms. Brand colors: Forest `#102F29` · Mint `#9CE6B8` · Cloud `#F5F7F6` · Charcoal `#182220`.
 
-Phases **1–3** are implemented locally: foundation/tenancy, Discover Opportunities / SAM adapters, and **company intelligence** (project/people libraries, firm profile, Go/No-Go eligibility, structured matching).
+Phases **1–6** are implemented locally: foundation, opportunities, company intelligence, SF 330 application automation, commercial collaboration/billing shells, and production hardening (tests, security headers, deploy docs). See `FEATURE_CHECKLIST.md` and Project `STATUS.md` for what works offline vs needs credentials.
 
 ## Stack
 
@@ -43,26 +43,25 @@ pnpm dev               # http://localhost:3000
 - Or use **Open demo workspace** on the marketing / login pages.
 - Demo opportunities are **`is_synthetic` / labeled** — never presented as live SAM.gov.
 
-## What works (Phase 1–3)
+## What works (Phases 1–6, offline/demo)
 
-- Local Dev Auth + multi-tenant orgs + onboarding + app shell
-- **Pipeline** / **Discover** + SAM.gov adapter (live only with API key) + search profiles
-- Opportunity detail: Overview, Documents, Requirements, **Matching**, **Go/No-Go**, Updates, Jobs
-- **Projects** CRUD + completeness scoring + archive/duplicate + CSV import → review queue
-- **People** CRUD + licenses/certs/expirations + resume import scaffold
-- **Firm profile** UEI/CAGE/SAM/certs/insurance/authorized reps (RBAC `firm.sensitive`)
-- Eligibility engine with explicit mandatory failures; structured match scores with explanations
-- Demo Northridge data labeled synthetic
+- Local Dev Auth + multi-tenant orgs + assisted onboarding wizard + app shell
+- **Pipeline** Kanban/table + collab + **Discover** + search profiles + SAM adapter (live only with key)
+- **Projects** / **People** / firm profile + matching + Go/No-Go
+- **Packages** SF 330 + compliance + human APPROVE + PDF/ZIP (no invented signatures)
+- Notifications, assistant (retrieval offline), Stripe/email shells with honest states
+- `pnpm test:unit` + `pnpm test:e2e` · see `DEPLOYMENT.md` + `FEATURE_CHECKLIST.md`
 
 ## Blocked on credentials
 
 | Integration | Env vars | Without keys |
 |-------------|----------|--------------|
 | Supabase Auth | `NEXT_PUBLIC_SUPABASE_*`, `SUPABASE_SERVICE_ROLE_KEY` | Local Dev Auth |
-| Stripe | `STRIPE_*`, publishable key | Billing “not connected” |
+| Stripe | `STRIPE_*`, publishable key, price IDs | Billing “not connected” |
 | SAM.gov | `SAM_GOV_API_KEY` | No live notices; synthetic/manual only |
-| AI extraction | `OPENAI_API_KEY` or `ANTHROPIC_API_KEY` | Heuristic extraction only |
+| AI | `OPENAI_API_KEY` or `ANTHROPIC_API_KEY` | Retrieval / heuristic only |
+| Email | `RESEND_API_KEY` or SMTP | Outbox blocked (never fakes send) |
 
 ## Git
 
-Git is **local-only** until you create a GitHub remote and push.
+Git is **local-only** until you create a GitHub remote and push — steps in `DEPLOYMENT.md`.
