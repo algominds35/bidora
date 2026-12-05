@@ -150,11 +150,21 @@ export async function signOut() {
 }
 
 export async function enterDemoWorkspace() {
-  const demoUser = db
+  // Importing db runs serverless bootstrap; re-check after a cold /tmp wipe.
+  let demoUser = db
     .select()
     .from(users)
     .where(eq(users.email, "demo@bidora.local"))
     .get();
+  if (!demoUser) {
+    const { ensureDemoReady } = await import("@/lib/db");
+    ensureDemoReady();
+    demoUser = db
+      .select()
+      .from(users)
+      .where(eq(users.email, "demo@bidora.local"))
+      .get();
+  }
   if (!demoUser) {
     throw new Error("Demo workspace not seeded. Run pnpm db:setup.");
   }
