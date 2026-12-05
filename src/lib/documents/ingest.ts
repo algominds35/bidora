@@ -3,6 +3,10 @@ import fs from "node:fs";
 import path from "node:path";
 import { eq } from "drizzle-orm";
 import { nanoid } from "nanoid";
+import {
+  extractRequirementsHeuristic,
+  resolveExtractionMode,
+} from "@/lib/analysis/extract";
 import { aiConfigured } from "@/lib/auth/config";
 import { db } from "@/lib/db";
 import {
@@ -78,52 +82,6 @@ async function extractPlainText(
   throw new Error(
     `Unsupported file type for ingest: ${contentType || filename}. Use PDF, DOCX, or TXT.`,
   );
-}
-
-/** Heuristic requirement extraction when no AI key — clearly labeled. */
-function heuristicRequirements(text: string): Array<{
-  category: string;
-  label: string;
-  detail: string;
-  isKnockout: boolean;
-  citationText: string;
-  confidence: number;
-}> {
-  const lines = text.split("\n").map((l) => l.trim()).filter(Boolean);
-  const out: Array<{
-    category: string;
-    label: string;
-    detail: string;
-    isKnockout: boolean;
-    citationText: string;
-    confidence: number;
-  }> = [];
-
-  for (const line of lines.slice(0, 200)) {
-    const lower = line.toLowerCase();
-    if (/shall|must|required|mandatory/.test(lower) && line.length < 280) {
-      out.push({
-        category: "eligibility",
-        label: line.slice(0, 80),
-        detail: line,
-        isKnockout: /shall|must|mandatory/.test(lower),
-        citationText: line.slice(0, 240),
-        confidence: 0.35,
-      });
-    }
-    if (/evaluation factor|selection criteria|sf[\s-]?330/.test(lower)) {
-      out.push({
-        category: "evaluation",
-        label: line.slice(0, 80),
-        detail: line,
-        isKnockout: false,
-        citationText: line.slice(0, 240),
-        confidence: 0.4,
-      });
-    }
-    if (out.length >= 12) break;
-  }
-  return out;
 }
 
 export async function storeAndQueueDocument(opts: {
@@ -312,24 +270,12 @@ export async function processExtractJob(jobId: string) {
       .all();
     const text = chunks.map((c) => c.text).join("\n");
 
-    if (aiConfigured()) {
-      // Provider call would go here — keep honest if keys present but client not wired yet
-      db.update(jobs)
-        .set({
-          status: "failed",
-          error:
-            "AI key present but Bidora extraction provider adapter is not fully wired yet. Heuristic extraction used as fallback.",
-          model: process.env.OPENAI_API_KEY ? "openai" : "anthropic",
-          promptVersion: "phase2-scaffold",
-          finishedAt: new Date().toISOString(),
-        })
-        .where(eq(jobs.id, jobId))
-        .run();
-    }
-
-    const reqs = heuristicRequirements(text);
+    const mode = resolveExtractionMode(aiConfigured());
+    const reqs = extractRequirementsHeuristic(text);
     for (const r of reqs) {
-      const citation = chunks.find((c) => c.text.includes(r.citationText.slice(0, 40)));
+      const citation = chunks.find((c) =>
+        c.text.includes(r.citationText.slice(0, 40)),
+      );
       db.insert(opportunityRequirements)
         .values({
           id: nanoid(),
@@ -342,26 +288,34 @@ export async function processExtractJob(jobId: string) {
           citationChunkId: citation?.id ?? null,
           citationText: r.citationText,
           confidence: r.confidence,
-          source: aiConfigured() ? "ai" : "heuristic",
+          // Never label heuristic rows as "ai" — honest source tagging
+          source: mode === "heuristic" ? "heuristic" : "heuristic_ai_pending",
         })
         .run();
     }
 
-    if (!aiConfigured()) {
-      db.update(jobs)
-        .set({
-          status: "succeeded",
-          finishedAt: new Date().toISOString(),
-          outputRef: JSON.stringify({
-            requirements: reqs.length,
-            mode: "heuristic",
-            note: "No OPENAI_API_KEY / ANTHROPIC_API_KEY — heuristic extraction only",
-          }),
-          promptVersion: "heuristic-v1",
-        })
-        .where(eq(jobs.id, jobId))
-        .run();
-    }
+    db.update(jobs)
+      .set({
+        status: "succeeded",
+        finishedAt: new Date().toISOString(),
+        model:
+          mode === "ai_pending"
+            ? process.env.OPENAI_API_KEY
+              ? "openai-pending"
+              : "anthropic-pending"
+            : null,
+        outputRef: JSON.stringify({
+          requirements: reqs.length,
+          mode,
+          note:
+            mode === "ai_pending"
+              ? "AI key present but extraction provider not fully wired — heuristic fallback used (not labeled as AI)."
+              : "No OPENAI_API_KEY / ANTHROPIC_API_KEY — heuristic extraction only",
+        }),
+        promptVersion: "heuristic-v2",
+      })
+      .where(eq(jobs.id, jobId))
+      .run();
   } catch (err) {
     db.update(jobs)
       .set({

@@ -7,9 +7,13 @@ import path from "node:path";
  * Schema mirrors DATABASE_SCHEMA.md (Postgres-oriented); this file is the
  * local fallback when Docker/Postgres is unavailable.
  */
-function resolveSqlitePath(): string {
+export function resolveSqlitePath(): string {
   const raw = process.env.DATABASE_URL || "file:./data/bidora.sqlite";
-  const filePath = raw.startsWith("file:") ? raw.slice("file:".length) : raw;
+  let filePath = raw.startsWith("file:") ? raw.slice("file:".length) : raw;
+  // Vercel/Lambda: only /tmp is writable
+  if (process.env.VERCEL || process.env.AWS_LAMBDA_FUNCTION_NAME || process.env.BIDORA_SQLITE_TMP === "1") {
+    filePath = "/tmp/bidora.sqlite";
+  }
   const absolute = path.isAbsolute(filePath)
     ? filePath
     : path.join(process.cwd(), filePath);
@@ -535,91 +539,101 @@ function addColumnIfMissing(
   }
 }
 
-const dbPath = resolveSqlitePath();
-const db = new Database(dbPath);
-db.exec(sql);
+export function runSqliteMigrate(dbPath = resolveSqlitePath()) {
+  const db = new Database(dbPath);
+  db.exec(sql);
 
-// Upgrade Phase 1 opportunity rows for Phase 2 columns
-// SQLite ALTER ADD COLUMN cannot use non-constant defaults — keep DDL simple.
-const oppUpgrades: Array<[string, string]> = [
-  ["psc", "psc TEXT"],
-  ["notice_type", "notice_type TEXT"],
-  ["solicitation_number", "solicitation_number TEXT"],
-  ["source_url", "source_url TEXT"],
-  ["is_synthetic", "is_synthetic INTEGER DEFAULT 0"],
-  ["amendment_of_external_id", "amendment_of_external_id TEXT"],
-  ["dismissed_at", "dismissed_at TEXT"],
-  ["saved_at", "saved_at TEXT"],
-  ["updated_at", "updated_at TEXT"],
-];
-for (const [name, ddl] of oppUpgrades) {
-  addColumnIfMissing(db, "opportunities", name, ddl);
+  // Upgrade Phase 1 opportunity rows for Phase 2 columns
+  // SQLite ALTER ADD COLUMN cannot use non-constant defaults — keep DDL simple.
+  const oppUpgrades: Array<[string, string]> = [
+    ["psc", "psc TEXT"],
+    ["notice_type", "notice_type TEXT"],
+    ["solicitation_number", "solicitation_number TEXT"],
+    ["source_url", "source_url TEXT"],
+    ["is_synthetic", "is_synthetic INTEGER DEFAULT 0"],
+    ["amendment_of_external_id", "amendment_of_external_id TEXT"],
+    ["dismissed_at", "dismissed_at TEXT"],
+    ["saved_at", "saved_at TEXT"],
+    ["updated_at", "updated_at TEXT"],
+  ];
+  for (const [name, ddl] of oppUpgrades) {
+    addColumnIfMissing(db, "opportunities", name, ddl);
+  }
+  db.exec(`UPDATE opportunities SET is_synthetic = 0 WHERE is_synthetic IS NULL`);
+  db.exec(
+    `UPDATE opportunities SET updated_at = COALESCE(updated_at, created_at, datetime('now')) WHERE updated_at IS NULL`,
+  );
+
+  const orgUpgrades: Array<[string, string]> = [
+    ["sam_registration_status", "sam_registration_status TEXT"],
+    ["sam_expiration", "sam_expiration TEXT"],
+    ["insurance", "insurance TEXT"],
+    ["authorized_reps", "authorized_reps TEXT"],
+    ["duns_legacy", "duns_legacy TEXT"],
+    ["legal_entity_type", "legal_entity_type TEXT"],
+    ["year_established", "year_established INTEGER"],
+    ["employee_count_band", "employee_count_band TEXT"],
+  ];
+  for (const [name, ddl] of orgUpgrades) {
+    addColumnIfMissing(db, "orgs", name, ddl);
+  }
+
+  const projectUpgrades: Array<[string, string]> = [
+    ["client_contact", "client_contact TEXT"],
+    ["owner_type", "owner_type TEXT"],
+    ["square_footage", "square_footage REAL"],
+    ["review_status", "review_status TEXT DEFAULT 'verified'"],
+    ["import_source", "import_source TEXT"],
+    ["is_synthetic", "is_synthetic INTEGER DEFAULT 0"],
+    ["archived_at", "archived_at TEXT"],
+    ["duplicated_from_id", "duplicated_from_id TEXT"],
+  ];
+  for (const [name, ddl] of projectUpgrades) {
+    addColumnIfMissing(db, "projects", name, ddl);
+  }
+
+  const employeeUpgrades: Array<[string, string]> = [
+    ["certifications", "certifications TEXT"],
+    ["availability", "availability TEXT"],
+    ["review_status", "review_status TEXT DEFAULT 'verified'"],
+    ["import_source", "import_source TEXT"],
+    ["resume_import_status", "resume_import_status TEXT"],
+    ["is_synthetic", "is_synthetic INTEGER DEFAULT 0"],
+    ["archived_at", "archived_at TEXT"],
+    ["created_at", "created_at TEXT"],
+    ["updated_at", "updated_at TEXT"],
+  ];
+  for (const [name, ddl] of employeeUpgrades) {
+    addColumnIfMissing(db, "employees", name, ddl);
+  }
+
+  const applicationUpgrades: Array<[string, string]> = [
+    ["approved_by", "approved_by TEXT"],
+    ["approved_at", "approved_at TEXT"],
+    ["checklist", "checklist TEXT"],
+    ["updated_at", "updated_at TEXT"],
+  ];
+  for (const [name, ddl] of applicationUpgrades) {
+    addColumnIfMissing(db, "applications", name, ddl);
+  }
+  db.exec(
+    `UPDATE applications SET updated_at = COALESCE(updated_at, created_at, datetime('now')) WHERE updated_at IS NULL`,
+  );
+
+  addColumnIfMissing(db, "subscriptions", "plan_key", "plan_key TEXT");
+  db.exec(
+    `UPDATE subscriptions SET plan_key = COALESCE(plan_key, 'starter') WHERE plan_key IS NULL`,
+  );
+
+  db.close();
+  console.log(`Migrated SQLite database at ${dbPath}`);
+  return dbPath;
 }
-db.exec(`UPDATE opportunities SET is_synthetic = 0 WHERE is_synthetic IS NULL`);
-db.exec(
-  `UPDATE opportunities SET updated_at = COALESCE(updated_at, created_at, datetime('now')) WHERE updated_at IS NULL`,
-);
 
-const orgUpgrades: Array<[string, string]> = [
-  ["sam_registration_status", "sam_registration_status TEXT"],
-  ["sam_expiration", "sam_expiration TEXT"],
-  ["insurance", "insurance TEXT"],
-  ["authorized_reps", "authorized_reps TEXT"],
-  ["duns_legacy", "duns_legacy TEXT"],
-  ["legal_entity_type", "legal_entity_type TEXT"],
-  ["year_established", "year_established INTEGER"],
-  ["employee_count_band", "employee_count_band TEXT"],
-];
-for (const [name, ddl] of orgUpgrades) {
-  addColumnIfMissing(db, "orgs", name, ddl);
+const isMain =
+  typeof process !== "undefined" &&
+  process.argv[1] &&
+  /migrate\.(ts|js|mjs|cjs)$/.test(process.argv[1].replace(/\\/g, "/"));
+if (isMain) {
+  runSqliteMigrate();
 }
-
-const projectUpgrades: Array<[string, string]> = [
-  ["client_contact", "client_contact TEXT"],
-  ["owner_type", "owner_type TEXT"],
-  ["square_footage", "square_footage REAL"],
-  ["review_status", "review_status TEXT DEFAULT 'verified'"],
-  ["import_source", "import_source TEXT"],
-  ["is_synthetic", "is_synthetic INTEGER DEFAULT 0"],
-  ["archived_at", "archived_at TEXT"],
-  ["duplicated_from_id", "duplicated_from_id TEXT"],
-];
-for (const [name, ddl] of projectUpgrades) {
-  addColumnIfMissing(db, "projects", name, ddl);
-}
-
-const employeeUpgrades: Array<[string, string]> = [
-  ["certifications", "certifications TEXT"],
-  ["availability", "availability TEXT"],
-  ["review_status", "review_status TEXT DEFAULT 'verified'"],
-  ["import_source", "import_source TEXT"],
-  ["resume_import_status", "resume_import_status TEXT"],
-  ["is_synthetic", "is_synthetic INTEGER DEFAULT 0"],
-  ["archived_at", "archived_at TEXT"],
-  ["created_at", "created_at TEXT"],
-  ["updated_at", "updated_at TEXT"],
-];
-for (const [name, ddl] of employeeUpgrades) {
-  addColumnIfMissing(db, "employees", name, ddl);
-}
-
-const applicationUpgrades: Array<[string, string]> = [
-  ["approved_by", "approved_by TEXT"],
-  ["approved_at", "approved_at TEXT"],
-  ["checklist", "checklist TEXT"],
-  ["updated_at", "updated_at TEXT"],
-];
-for (const [name, ddl] of applicationUpgrades) {
-  addColumnIfMissing(db, "applications", name, ddl);
-}
-db.exec(
-  `UPDATE applications SET updated_at = COALESCE(updated_at, created_at, datetime('now')) WHERE updated_at IS NULL`,
-);
-
-addColumnIfMissing(db, "subscriptions", "plan_key", "plan_key TEXT");
-db.exec(
-  `UPDATE subscriptions SET plan_key = COALESCE(plan_key, 'starter') WHERE plan_key IS NULL`,
-);
-
-db.close();
-console.log(`Migrated SQLite database at ${dbPath}`);

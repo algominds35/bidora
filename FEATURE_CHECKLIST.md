@@ -24,10 +24,12 @@ Legend: ✅ works offline/demo · 🔑 needs credentials · 🚧 partial · ❌ 
 | Pipeline Kanban + table | ✅ | |
 | Assignments / tasks / comments | ✅ | |
 | Customizable stage labels | ✅ | |
-| Discover + search profiles | ✅ | Against demo/manual without SAM |
+| Discover + search profiles | ✅ | Keyword/structured + content-aware scoring |
 | Live SAM.gov ingest | 🔑 | Honest empty/blocked without key |
 | Manual / invited RFPs | ✅ | |
-| Document upload + parse jobs | 🚧 | Local disk; heuristic without AI |
+| Document upload + parse jobs | ✅ | Local disk; heuristic extract; AI pending |
+| Pursuit brief (Core Eight) | ✅ | `/opportunities/[id]?tab=brief` |
+| Core Eight status page | ✅ | `/settings/core-eight` |
 | Amendment events + notifications | ✅ | From stored events; not live portal sync |
 
 ## Company intelligence
@@ -66,8 +68,8 @@ Legend: ✅ works offline/demo · 🔑 needs credentials · 🚧 partial · ❌ 
 
 | Feature | Status | Notes |
 |---------|--------|-------|
-| Unit tests (eligibility, match, SAM, Stripe, tenant) | ✅ | `pnpm test:unit` |
-| Playwright demo journey e2e | ✅ | `pnpm test:e2e` |
+| Unit tests (eligibility, match, SAM, Stripe, tenant, Core Eight) | ✅ | `pnpm test:unit` (30) |
+| Playwright demo + Core Eight e2e | ✅ | `pnpm test:e2e` |
 | Security headers | ✅ | CSP still allows inline for Next |
 | Postgres RLS / SSO / MFA | ❌ | Documented path only |
 | SOC 2 / FedRAMP | ❌ | **Do not claim** |

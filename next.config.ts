@@ -1,8 +1,12 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
-  // better-sqlite3 is native; keep it external to the bundler
-  serverExternalPackages: ["better-sqlite3"],
+  // Native / optional DB packages — keep external to the bundler
+  serverExternalPackages: [
+    "better-sqlite3",
+    "@neondatabase/serverless",
+    "@electric-sql/pglite",
+  ],
   // Phase 1 is fully dynamic (auth cookies + SQLite). Disable experimental
   // cache components until route segment configs are audited.
   turbopack: {

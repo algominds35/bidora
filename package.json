@@ -18,6 +18,8 @@
     "test:all": "pnpm test:unit && pnpm test:e2e"
   },
   "dependencies": {
+    "@electric-sql/pglite": "^0.6.1",
+    "@neondatabase/serverless": "^1.2.2",
     "@tanstack/react-table": "^8.21.3",
     "bcryptjs": "^3.0.3",
     "better-sqlite3": "^13.2.0",
@@ -47,6 +49,7 @@
     "@types/pdf-parse": "^1.1.5",
     "@types/react": "^19",
     "@types/react-dom": "^19",
+    "@types/ws": "^8.18.2",
     "drizzle-kit": "^0.31.11",
     "eslint": "^10",
     "eslint-config-next": "16.5.0",

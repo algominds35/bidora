@@ -1,32 +1,34 @@
 import Database from "better-sqlite3";
 import { drizzle } from "drizzle-orm/better-sqlite3";
-import fs from "node:fs";
-import path from "node:path";
+import { resolveSqlitePath, runSqliteMigrate } from "./migrate";
+import { ensureMinimalDemoSeed } from "./vercel-bootstrap";
 import * as schema from "./schema";
 
-const driver = process.env.DATABASE_DRIVER || "sqlite";
+const driver = (process.env.DATABASE_DRIVER || "sqlite").toLowerCase();
 
-if (driver !== "sqlite") {
+if (driver === "postgres") {
   throw new Error(
-    `DATABASE_DRIVER=${driver} is not available on this environment. ` +
-      `Use DATABASE_DRIVER=sqlite for local Phase 1, or provision Postgres and switch the Drizzle dialect.`,
+    "DATABASE_DRIVER=postgres is not fully enabled in this build yet. " +
+      "Leave DRIVER unset for Vercel /tmp SQLite bootstrap, or wait for the Postgres cutover PR.",
   );
 }
 
-function resolveSqlitePath(): string {
-  const raw = process.env.DATABASE_URL || "file:./data/bidora.sqlite";
-  const filePath = raw.startsWith("file:") ? raw.slice("file:".length) : raw;
-  const absolute = path.isAbsolute(filePath)
-    ? filePath
-    : path.join(/*turbopackIgnore: true*/ process.cwd(), filePath);
-  fs.mkdirSync(path.dirname(absolute), { recursive: true });
-  return absolute;
+if (driver !== "sqlite") {
+  throw new Error(
+    `DATABASE_DRIVER=${driver} is not supported. Use sqlite (default).`,
+  );
 }
 
 const sqlitePath = resolveSqlitePath();
+
+// Idempotent schema + cold-start bootstrap (needed on Vercel /tmp)
+runSqliteMigrate(sqlitePath);
+
 const sqlite = new Database(sqlitePath);
 sqlite.pragma("journal_mode = WAL");
 sqlite.pragma("foreign_keys = ON");
+
+ensureMinimalDemoSeed(sqlite);
 
 export const db = drizzle(sqlite, { schema });
 export type Db = typeof db;

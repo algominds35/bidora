@@ -40,6 +40,9 @@ async function DashboardBody() {
           <Link href="/opportunities">
             <Button variant="outline">View opportunities</Button>
           </Link>
+          <Link href="/settings/core-eight">
+            <Button variant="outline">Core Eight</Button>
+          </Link>
           <Link href="/settings">
             <Button>Firm settings</Button>
           </Link>

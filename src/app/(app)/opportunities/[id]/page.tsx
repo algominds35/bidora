@@ -19,7 +19,9 @@ import { OpportunityActions } from "@/components/opportunities/opportunity-actio
 import { DocumentUploadForm } from "@/components/opportunities/document-upload-form";
 import { MatchPanel } from "@/components/library/match-panel";
 import { EligibilityPanel } from "@/components/library/eligibility-panel";
+import { PursuitBriefPanel } from "@/components/opportunities/pursuit-brief-panel";
 import { createApplicationFromOpportunity } from "@/lib/applications/actions";
+import { getOpportunityPursuitBrief } from "@/lib/analysis/opportunity-brief";
 import { Button } from "@/components/ui/button";
 import { CollabPanel } from "@/components/opportunities/collab-panel";
 import { db } from "@/lib/db";
@@ -50,8 +52,11 @@ async function DetailBody({
   const events = listOpportunityEvents(session.orgId, id);
   const jobRows = listOpportunityJobs(session.orgId, id);
 
+  const brief = getOpportunityPursuitBrief(session.orgId, id);
+
   const tabs = [
     { key: "overview", label: "Overview" },
+    { key: "brief", label: "Brief" },
     { key: "documents", label: "Documents" },
     { key: "requirements", label: "Requirements" },
     { key: "matching", label: "Matching" },
@@ -229,6 +234,17 @@ async function DetailBody({
             </CardContent>
           </Card>
         </div>
+      ) : null}
+
+      {active === "brief" ? (
+        brief ? (
+          <PursuitBriefPanel brief={brief} />
+        ) : (
+          <EmptyState
+            title="Brief unavailable"
+            description="Could not assemble a pursuit brief for this opportunity."
+          />
+        )
       ) : null}
 
       {active === "documents" ? (

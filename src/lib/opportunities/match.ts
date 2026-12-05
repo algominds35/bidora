@@ -10,6 +10,8 @@ export type MatchableOpportunity = {
   setAside: string | null;
   estimatedValue: number | null;
   noticeType?: string | null;
+  /** Optional document/requirement text for content-aware profile scoring */
+  contentText?: string | null;
 };
 
 function parseList(raw: string | null | undefined): string[] {
@@ -49,15 +51,21 @@ export function profileToFilters(profile: {
 
 /**
  * Keyword + structured match score (0–100).
- * Semantic embedding match hooks in when AI/vector layer is configured (Phase 3).
+ * When contentText (requirements/chunks) is provided, keyword hits also search
+ * full solicitation text — content-aware profiles without claiming vector semantic.
+ * Semantic embedding boost remains pending when AI keys exist.
  */
 export function scoreOpportunityMatch(
   opp: MatchableOpportunity,
   filters: SearchProfileFilters,
-): { score: number; hits: string[]; mode: "keyword" | "semantic_pending" } {
+): {
+  score: number;
+  hits: string[];
+  mode: "keyword" | "content_aware" | "semantic_pending";
+} {
   const hits: string[] = [];
   let score = 0;
-  const haystack = [
+  const metaHaystack = [
     opp.title,
     opp.agency,
     opp.location,
@@ -69,6 +77,11 @@ export function scoreOpportunityMatch(
     .filter(Boolean)
     .join(" ")
     .toLowerCase();
+  const content = (opp.contentText || "").toLowerCase();
+  const haystack = content
+    ? `${metaHaystack}\n${content}`
+    : metaHaystack;
+  const usedContent = Boolean(content.trim());
 
   const keywords = (filters.keywords || "")
     .toLowerCase()
@@ -81,7 +94,11 @@ export function scoreOpportunityMatch(
     for (const kw of keywords) {
       if (haystack.includes(kw)) {
         kwHits += 1;
-        hits.push(`keyword:${kw}`);
+        hits.push(
+          content.includes(kw) && !metaHaystack.includes(kw)
+            ? `content_keyword:${kw}`
+            : `keyword:${kw}`,
+        );
       }
     }
     score += Math.min(40, (kwHits / keywords.length) * 40);
@@ -143,12 +160,18 @@ export function scoreOpportunityMatch(
   }
 
   // Hook: semantic vector similarity will add up to +30 when embeddings available
-  const semanticPending = Boolean(process.env.OPENAI_API_KEY?.trim());
+  const semanticPending = Boolean(
+    process.env.OPENAI_API_KEY?.trim() || process.env.ANTHROPIC_API_KEY?.trim(),
+  );
+
+  let mode: "keyword" | "content_aware" | "semantic_pending" = "keyword";
+  if (semanticPending) mode = "semantic_pending";
+  else if (usedContent) mode = "content_aware";
 
   return {
     score: Math.max(0, Math.min(100, Math.round(score))),
     hits,
-    mode: semanticPending ? "semantic_pending" : "keyword",
+    mode,
   };
 }
 

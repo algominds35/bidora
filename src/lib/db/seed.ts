@@ -3,27 +3,36 @@ import { and, eq } from "drizzle-orm";
 import { nanoid } from "nanoid";
 import { DEMO_ORG_SLUG, OPPORTUNITY_STAGES, STAGE_LABELS } from "../constants";
 import { db } from "./index";
+import fs from "node:fs";
+import path from "node:path";
+import {
+  DEMO_SEEDED_REQUIREMENTS,
+  DEMO_SOLICITATION_TEXT,
+} from "../analysis/demo-solicitation";
+import { extractRequirementsHeuristic } from "../analysis/extract";
 import {
   applications,
+  applicationPartners,
+  auditLogs,
+  documentChunks,
+  documents,
   employees,
+  onboardingProgress,
   opportunities,
+  opportunityComments,
   opportunityEvents,
   opportunityRequirements,
   opportunitySources,
+  opportunityTasks,
   orgMembers,
   orgOffices,
   orgs,
+  pipelineStages,
   projectEmployees,
   projects,
   searchProfiles,
   subscriptions,
   users,
-  auditLogs,
-  applicationPartners,
-  pipelineStages,
-  opportunityTasks,
-  opportunityComments,
-  onboardingProgress,
 } from "./schema";
 import { scoreProjectCompleteness } from "../library/completeness";
 import { populateApplicationFromLibrary } from "../applications/populate";
@@ -464,6 +473,7 @@ async function seed() {
   enrichPhase3Demo(demoOrg.id);
   enrichPhase4Demo(demoOrg.id);
   enrichPhase5Demo(demoOrg.id);
+  enrichCoreEightDemo(demoOrg.id);
 }
 
 function enrichPhase3Demo(orgId: string) {
@@ -959,6 +969,114 @@ function enrichPhase5Demo(orgId: string) {
   }
 
   console.log("Phase 5 demo enrichment applied (collab / notifications / billing)");
+}
+
+/** Core Eight: seed cited requirements + fixture solicitation for DEMO-SAM-001. */
+function enrichCoreEightDemo(orgId: string) {
+  const opp = db
+    .select()
+    .from(opportunities)
+    .where(
+      and(
+        eq(opportunities.orgId, orgId),
+        eq(opportunities.externalId, "DEMO-SAM-001"),
+      ),
+    )
+    .get();
+  if (!opp) {
+    console.log("Core Eight seed skipped — DEMO-SAM-001 missing");
+    return;
+  }
+
+  const existingReqs = db
+    .select()
+    .from(opportunityRequirements)
+    .where(eq(opportunityRequirements.opportunityId, opp.id))
+    .all();
+  if (existingReqs.length === 0) {
+    for (const r of DEMO_SEEDED_REQUIREMENTS) {
+      db.insert(opportunityRequirements)
+        .values({
+          id: nanoid(),
+          orgId,
+          opportunityId: opp.id,
+          category: r.category,
+          label: r.label,
+          detail: r.detail,
+          isKnockout: r.isKnockout,
+          citationText: r.citationText,
+          confidence: r.confidence,
+          source: "seed",
+        })
+        .run();
+    }
+  }
+
+  const docs = db
+    .select()
+    .from(documents)
+    .where(eq(documents.opportunityId, opp.id))
+    .all();
+  if (docs.length === 0) {
+    const owner = db
+      .select()
+      .from(orgMembers)
+      .where(eq(orgMembers.orgId, orgId))
+      .get();
+    const storageKey = `org/${orgId}/opportunities/${opp.id}/demo-solicitation.txt`;
+    const abs = path.join(
+      /*turbopackIgnore: true*/ process.cwd(),
+      "data",
+      "uploads",
+      storageKey,
+    );
+    fs.mkdirSync(path.dirname(abs), { recursive: true });
+    fs.writeFileSync(abs, DEMO_SOLICITATION_TEXT, "utf8");
+
+    const docId = nanoid();
+    db.insert(documents)
+      .values({
+        id: docId,
+        orgId,
+        opportunityId: opp.id,
+        kind: "solicitation",
+        filename: "demo-va-medical-ae.txt",
+        contentType: "text/plain",
+        storageKey,
+        byteSize: Buffer.byteLength(DEMO_SOLICITATION_TEXT),
+        sha256: "synthetic-demo-solicitation",
+        parseStatus: "ready",
+        pageCount: 1,
+        createdBy: owner?.userId || "demo",
+      })
+      .run();
+
+    const chunks = DEMO_SOLICITATION_TEXT.match(/[\s\S]{1,1200}/g) || [
+      DEMO_SOLICITATION_TEXT,
+    ];
+    chunks.forEach((chunk, idx) => {
+      db.insert(documentChunks)
+        .values({
+          id: nanoid(),
+          orgId,
+          documentId: docId,
+          pageFrom: 1,
+          pageTo: 1,
+          chunkIndex: idx,
+          text: chunk,
+          tokenCount: Math.ceil(chunk.length / 4),
+        })
+        .run();
+    });
+
+    // Sanity: heuristic extractor finds KOs on the fixture text
+    const heuristic = extractRequirementsHeuristic(DEMO_SOLICITATION_TEXT);
+    if (heuristic.length === 0) {
+      console.warn("Core Eight warning: heuristic extracted 0 lines from fixture");
+    }
+  }
+
+  console.log("Core Eight demo enrichment applied (seeded requirements + fixture doc)");
 }
 
 seed().catch((err) => {
