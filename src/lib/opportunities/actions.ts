@@ -317,6 +317,186 @@ export async function syncSamGovSearch(
   }
 }
 
+const SAMPLE_NOTICES: Omit<NormalizedOpportunity, "sourceId" | "isSynthetic">[] =
+  [
+    {
+      externalId: "SAMPLE-AE-001",
+      title: "A/E Design Services — Community Clinic Renovation",
+      agency: "Dept of Veterans Affairs",
+      location: "Denver, CO",
+      postedAt: new Date().toISOString(),
+      dueAt: new Date(Date.now() + 21 * 86400000).toISOString(),
+      naics: ["541310"],
+      psc: ["C1AA"],
+      setAside: "Total Small Business",
+      summary:
+        "Indefinite-delivery A/E services for outpatient clinic renovations. SF 330 package expected.",
+      noticeType: "Solicitation",
+      solicitationNumber: "SAMPLE-36C-001",
+      sourceUrl: null,
+      estimatedValue: null,
+    },
+    {
+      externalId: "SAMPLE-AE-002",
+      title: "Civil Engineering — Campus Stormwater Improvements",
+      agency: "General Services Administration",
+      location: "Phoenix, AZ",
+      postedAt: new Date().toISOString(),
+      dueAt: new Date(Date.now() + 28 * 86400000).toISOString(),
+      naics: ["541330"],
+      psc: ["C211"],
+      setAside: null,
+      summary:
+        "Design stormwater and site civil packages for a federal campus. Past performance required.",
+      noticeType: "Sources Sought",
+      solicitationNumber: "SAMPLE-47Q-002",
+      sourceUrl: null,
+      estimatedValue: null,
+    },
+    {
+      externalId: "SAMPLE-AE-003",
+      title: "Architectural Services — Courthouse Accessibility Upgrades",
+      agency: "U.S. Courts",
+      location: "Seattle, WA",
+      postedAt: new Date().toISOString(),
+      dueAt: new Date(Date.now() + 14 * 86400000).toISOString(),
+      naics: ["541310", "541330"],
+      psc: ["C1AA"],
+      setAside: "SDVOSB",
+      summary:
+        "ADA accessibility design for public lobbies and courtrooms. Multi-discipline team preferred.",
+      noticeType: "Presolicitation",
+      solicitationNumber: "SAMPLE-USCA-003",
+      sourceUrl: null,
+      estimatedValue: null,
+    },
+    {
+      externalId: "SAMPLE-AE-004",
+      title: "MEP Engineering — Laboratory Fit-Out",
+      agency: "National Institutes of Health",
+      location: "Bethesda, MD",
+      postedAt: new Date().toISOString(),
+      dueAt: new Date(Date.now() + 35 * 86400000).toISOString(),
+      naics: ["541330"],
+      psc: ["C1DA"],
+      setAside: null,
+      summary:
+        "Mechanical, electrical, and plumbing design for a wet-lab fit-out. Commissioning support optional.",
+      noticeType: "Solicitation",
+      solicitationNumber: "SAMPLE-NIH-004",
+      sourceUrl: null,
+      estimatedValue: null,
+    },
+    {
+      externalId: "SAMPLE-AE-005",
+      title: "Landscape Architecture — Waterfront Park Concept",
+      agency: "National Park Service",
+      location: "Boston, MA",
+      postedAt: new Date().toISOString(),
+      dueAt: new Date(Date.now() + 18 * 86400000).toISOString(),
+      naics: ["541320"],
+      psc: ["C211"],
+      setAside: "Total Small Business",
+      summary:
+        "Concept through schematic design for a waterfront park. Public engagement workshops included.",
+      noticeType: "Solicitation",
+      solicitationNumber: "SAMPLE-NPS-005",
+      sourceUrl: null,
+      estimatedValue: null,
+    },
+    {
+      externalId: "SAMPLE-AE-006",
+      title: "Structural Engineering — Bridge Approach Assessment",
+      agency: "Federal Highway Administration",
+      location: "Austin, TX",
+      postedAt: new Date().toISOString(),
+      dueAt: new Date(Date.now() + 24 * 86400000).toISOString(),
+      naics: ["541330"],
+      psc: ["C1LB"],
+      setAside: null,
+      summary:
+        "Assessment and repair recommendations for bridge approaches. Load rating experience preferred.",
+      noticeType: "Sources Sought",
+      solicitationNumber: "SAMPLE-FHWA-006",
+      sourceUrl: null,
+      estimatedValue: null,
+    },
+  ];
+
+/**
+ * Labeled synthetic notices for empty firms when SAM.gov is rate-limiting.
+ * Never marked as live SAM — isSynthetic stays true.
+ */
+export async function loadSampleNotices(
+  _prev: ActionState,
+  _formData: FormData,
+): Promise<ActionState> {
+  try {
+    const session = await requireOrgSession();
+    authorize(session, "content.edit");
+
+    const { ensureDemoReady, reconcileDbSession } = await import("@/lib/db");
+    ensureDemoReady();
+    reconcileDbSession(session);
+
+    const {
+      ensureNeonOrgScaffold,
+      neonOpportunitiesEnabled,
+      upsertNeonOpportunityForOrg,
+    } = await import("@/lib/db/neon-opportunities");
+    const useNeon = neonOpportunitiesEnabled();
+    if (useNeon) {
+      await ensureNeonOrgScaffold({
+        orgId: session.orgId,
+        orgName: session.orgName,
+        orgSlug: session.orgSlug,
+      });
+    }
+
+    let created = 0;
+    let duplicates = 0;
+    for (const sample of SAMPLE_NOTICES) {
+      const item: NormalizedOpportunity = {
+        ...sample,
+        sourceId: "sam_gov",
+        isSynthetic: true,
+      };
+      if (useNeon) {
+        const result = await upsertNeonOpportunityForOrg(session.orgId, item, {
+          stage: "new",
+        });
+        if (result.created) created += 1;
+        if (result.duplicate) duplicates += 1;
+      }
+      const local = upsertOpportunityForOrg(session.orgId, item, {
+        actorUserId: session.userId,
+        stage: "new",
+      });
+      if (!useNeon) {
+        if (local.created) created += 1;
+        if (local.duplicate) duplicates += 1;
+      }
+    }
+
+    revalidatePath("/opportunities");
+    revalidatePath("/opportunities/discover");
+    revalidatePath("/overview");
+
+    return {
+      ok: true,
+      message: `Loaded ${created} sample notices (${duplicates} already present). Labeled demo — not live SAM.`,
+    };
+  } catch (err) {
+    console.error(
+      "[bidora] loadSampleNotices",
+      err instanceof Error ? err.message : err,
+    );
+    return {
+      error: "Could not load sample notices. Try again or use Enter demo workspace.",
+    };
+  }
+}
+
 export async function saveSearchProfile(
   _prev: ActionState,
   formData: FormData,
