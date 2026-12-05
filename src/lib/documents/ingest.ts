@@ -5,6 +5,7 @@ import { eq } from "drizzle-orm";
 import { nanoid } from "nanoid";
 import {
   extractRequirementsHeuristic,
+  extractRequirementsOpenAI,
   resolveExtractionMode,
 } from "@/lib/analysis/extract";
 import { aiConfigured } from "@/lib/auth/config";
@@ -271,7 +272,27 @@ export async function processExtractJob(jobId: string) {
     const text = chunks.map((c) => c.text).join("\n");
 
     const mode = resolveExtractionMode(aiConfigured());
-    const reqs = extractRequirementsHeuristic(text);
+    let reqs = extractRequirementsHeuristic(text);
+    let sourceTag: "heuristic" | "openai" = "heuristic";
+    let modelName: string | null = null;
+    let note =
+      "No OPENAI_API_KEY — heuristic extraction only (not labeled as AI).";
+    let promptVersion = "heuristic-v2";
+
+    if (mode === "ai" && process.env.OPENAI_API_KEY?.trim()) {
+      const ai = await extractRequirementsOpenAI(text);
+      if (ai.requirements.length > 0) {
+        reqs = ai.requirements;
+        sourceTag = "openai";
+        modelName = ai.model;
+        note = "Live OpenAI extraction; citations verified against source text.";
+        promptVersion = "openai-extract-v1";
+      } else {
+        note = `OpenAI unavailable or empty (${ai.error || "no cited requirements"}); heuristic fallback used (not labeled as AI).`;
+        modelName = ai.model;
+      }
+    }
+
     for (const r of reqs) {
       const citation = chunks.find((c) =>
         c.text.includes(r.citationText.slice(0, 40)),
@@ -288,8 +309,7 @@ export async function processExtractJob(jobId: string) {
           citationChunkId: citation?.id ?? null,
           citationText: r.citationText,
           confidence: r.confidence,
-          // Never label heuristic rows as "ai" — honest source tagging
-          source: mode === "heuristic" ? "heuristic" : "heuristic_ai_pending",
+          source: sourceTag,
         })
         .run();
     }
@@ -298,21 +318,13 @@ export async function processExtractJob(jobId: string) {
       .set({
         status: "succeeded",
         finishedAt: new Date().toISOString(),
-        model:
-          mode === "ai_pending"
-            ? process.env.OPENAI_API_KEY
-              ? "openai-pending"
-              : "anthropic-pending"
-            : null,
+        model: modelName,
         outputRef: JSON.stringify({
           requirements: reqs.length,
-          mode,
-          note:
-            mode === "ai_pending"
-              ? "AI key present but extraction provider not fully wired — heuristic fallback used (not labeled as AI)."
-              : "No OPENAI_API_KEY / ANTHROPIC_API_KEY — heuristic extraction only",
+          mode: sourceTag === "openai" ? "ai" : "heuristic",
+          note,
         }),
-        promptVersion: "heuristic-v2",
+        promptVersion,
       })
       .where(eq(jobs.id, jobId))
       .run();

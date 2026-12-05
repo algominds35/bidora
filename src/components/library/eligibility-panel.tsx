@@ -6,8 +6,11 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { EligibilityActions } from "@/components/library/eligibility-actions";
 
 function statusVariant(status: string) {
-  if (status === "satisfied") return "mint" as const;
+  if (status === "satisfied") return "success" as const;
   if (status === "not_applicable") return "muted" as const;
+  if (status === "not_satisfied" || status === "missing_evidence") {
+    return "danger" as const;
+  }
   return "warn" as const;
 }
 

@@ -6,20 +6,30 @@ import {
   ensureMinimalDemoSeed,
   reconcileSessionOrg,
 } from "./vercel-bootstrap";
+import {
+  neonConfigured,
+  prefersPostgresDriver,
+} from "./neon";
 import * as schema from "./schema";
 
 const driver = (process.env.DATABASE_DRIVER || "sqlite").toLowerCase();
 
-if (driver === "postgres") {
+/**
+ * Runtime query client remains sync SQLite (drizzle better-sqlite3).
+ * Neon/Postgres is preferred for durable Production: set DATABASE_URL to a
+ * Neon postgresql:// URI and DATABASE_DRIVER=postgres. Schema bootstrap +
+ * connectivity probe live in ./neon.ts; full async query cutover follows.
+ */
+if (driver === "postgres" && !neonConfigured()) {
   throw new Error(
-    "DATABASE_DRIVER=postgres is not fully enabled in this build yet. " +
-      "Leave DRIVER unset for Vercel /tmp SQLite bootstrap, or wait for the Postgres cutover PR.",
+    "DATABASE_DRIVER=postgres requires DATABASE_URL=postgresql://… (Neon pooled URI preferred). " +
+      "See DEPLOYMENT.md § Vercel secrets.",
   );
 }
 
-if (driver !== "sqlite") {
+if (driver !== "sqlite" && driver !== "postgres") {
   throw new Error(
-    `DATABASE_DRIVER=${driver} is not supported. Use sqlite (default).`,
+    `DATABASE_DRIVER=${driver} is not supported. Use sqlite (default) or postgres (Neon).`,
   );
 }
 
@@ -37,6 +47,18 @@ ensureMinimalDemoSeed(sqlite);
 export const db = drizzle(sqlite, { schema });
 export type Db = typeof db;
 export { schema, sqlitePath };
+
+export function getDatabaseRuntimeInfo() {
+  return {
+    queryDriver: "sqlite" as const,
+    preferredDriver: prefersPostgresDriver() ? ("postgres" as const) : ("sqlite" as const),
+    neonConfigured: neonConfigured(),
+    sqlitePath,
+    note: prefersPostgresDriver()
+      ? "Neon preferred for durability; request path still uses SQLite until async cutover. Probe/schema via lib/db/neon.ts."
+      : "SQLite query path (local or Vercel /tmp).",
+  };
+}
 
 /** Heal JWT org/member rows missing on this instance's /tmp SQLite. */
 export function reconcileDbSession(session: SessionPayload): void {

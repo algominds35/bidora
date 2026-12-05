@@ -31,6 +31,8 @@ import {
 import { moveOpportunityStageById } from "@/lib/collaboration/actions";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { ScoreBadge } from "@/components/ui/score-badge";
+import { SourceLabel } from "@/components/ui/source-label";
 import { cn } from "@/lib/utils";
 
 export type KanbanCard = {
@@ -102,12 +104,6 @@ function CardBody({
 }) {
   const due = formatDue(card.dueAt);
   const value = formatValue(card.estimatedValue);
-  const source =
-    card.sourceId === "sam_gov"
-      ? "SAM.gov"
-      : card.sourceId === "manual"
-        ? "Manual"
-        : card.sourceId || "Source";
 
   return (
     <div
@@ -117,11 +113,13 @@ function CardBody({
         selected && "border-[var(--forest)] ring-1 ring-[var(--forest)]/20",
       )}
     >
-      <div className="mb-1 flex items-center justify-between gap-2 text-[10px] uppercase tracking-[0.05em] text-[var(--muted)]">
-        <span className="truncate font-medium">
-          {source}
-          {card.externalId ? ` · ${card.externalId}` : ""}
-        </span>
+      <div className="mb-1 flex items-center justify-between gap-2 text-[var(--muted)]">
+        <SourceLabel
+          sourceId={card.sourceId}
+          externalId={card.externalId}
+          compact
+          className="min-w-0"
+        />
         <button
           type="button"
           className="cursor-grab rounded p-0.5 text-[var(--muted)] hover:bg-[var(--cloud)] active:cursor-grabbing"
@@ -172,9 +170,7 @@ function CardBody({
       </div>
 
       <div className="mt-1.5 flex flex-wrap items-center gap-1">
-        {card.fitScore != null ? (
-          <Badge variant="mint">Fit {Math.round(card.fitScore)}%</Badge>
-        ) : null}
+        <ScoreBadge score={card.fitScore} kind="fit" />
         {card.isSynthetic ? <Badge variant="warn">Demo</Badge> : null}
       </div>
     </div>
@@ -308,11 +304,7 @@ function DetailPanel({
       <div className="flex-1 space-y-3.5 overflow-y-auto px-3.5 py-3.5 text-[13px]">
         <div className="flex flex-wrap gap-1.5">
           <Badge variant={qual.tone}>{qual.label}</Badge>
-          {card.fitScore != null ? (
-            <Badge variant="mint">Fit {Math.round(card.fitScore)}%</Badge>
-          ) : (
-            <Badge variant="muted">No fit score</Badge>
-          )}
+          <ScoreBadge score={card.fitScore} kind="fit" />
           {card.isSynthetic ? <Badge variant="warn">Synthetic Demo</Badge> : null}
           {card.noticeType ? (
             <Badge variant="outline">{card.noticeType}</Badge>
@@ -350,8 +342,10 @@ function DetailPanel({
           <div>
             <dt className="text-[11px] text-[var(--muted)]">Source</dt>
             <dd className="text-[var(--charcoal)]">
-              {card.sourceId || "—"}
-              {card.externalId ? ` · ${card.externalId}` : ""}
+              <SourceLabel
+                sourceId={card.sourceId}
+                externalId={card.externalId}
+              />
             </dd>
           </div>
         </dl>

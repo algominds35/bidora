@@ -170,6 +170,37 @@ export function latestGoNoGo(orgId: string, opportunityId: string) {
     .all()[0];
 }
 
+/** Latest mandatory failure counts per opportunity (0 when no scorecard). */
+export function eligibilityFailCountsByOpportunity(
+  orgId: string,
+): Record<string, number> {
+  const rows = db
+    .select()
+    .from(goNoGoDecisions)
+    .where(eq(goNoGoDecisions.orgId, orgId))
+    .orderBy(desc(goNoGoDecisions.createdAt))
+    .all();
+  const out: Record<string, number> = {};
+  for (const row of rows) {
+    if (out[row.opportunityId] != null) continue;
+    let count = 0;
+    if (row.scorecard) {
+      try {
+        const parsed = JSON.parse(row.scorecard) as {
+          mandatoryFailures?: unknown[];
+        };
+        count = Array.isArray(parsed.mandatoryFailures)
+          ? parsed.mandatoryFailures.length
+          : 0;
+      } catch {
+        count = 0;
+      }
+    }
+    out[row.opportunityId] = count;
+  }
+  return out;
+}
+
 export function listReviewQueue(orgId: string) {
   return db
     .select()
