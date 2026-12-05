@@ -91,6 +91,9 @@ export default async function SettingsPage() {
         <Link className="rounded-md px-3 py-1.5 hover:bg-[var(--forest)]/8" href="/settings/integrations">
           Integrations
         </Link>
+        <Link className="rounded-md px-3 py-1.5 hover:bg-[var(--forest)]/8" href="/settings/core-eight">
+          Core Eight
+        </Link>
       </div>
 
       <div className="grid gap-4 lg:grid-cols-2">

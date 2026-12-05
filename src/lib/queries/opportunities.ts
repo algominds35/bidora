@@ -8,6 +8,7 @@ import {
   opportunityRequirements,
   searchProfiles,
 } from "@/lib/db/schema";
+import { opportunityContentText } from "@/lib/analysis/opportunity-brief";
 import {
   opportunityMatchesFilters,
   profileToFilters,
@@ -64,25 +65,31 @@ export function listDiscoverOpportunities(
         setAside: r.setAside,
         estimatedValue: r.estimatedValue,
         noticeType: r.noticeType,
+        contentText: opportunityContentText(orgId, r.id),
       };
       const match = scoreOpportunityMatch(matchable, filters);
       return { ...r, matchScore: match.score, matchHits: match.hits, matchMode: match.mode };
     })
-    .filter((r) => opportunityMatchesFilters(
-      {
-        title: r.title,
-        agency: r.agency,
-        location: r.location,
-        summary: r.summary,
-        naics: parseJsonArray(r.naics),
-        psc: parseJsonArray(r.psc),
-        setAside: r.setAside,
-        estimatedValue: r.estimatedValue,
-        noticeType: r.noticeType,
-      },
-      filters,
-      filters.keywords || filters.naics?.length || filters.states?.length ? 20 : 0,
-    ));
+    .filter((r) =>
+      opportunityMatchesFilters(
+        {
+          title: r.title,
+          agency: r.agency,
+          location: r.location,
+          summary: r.summary,
+          naics: parseJsonArray(r.naics),
+          psc: parseJsonArray(r.psc),
+          setAside: r.setAside,
+          estimatedValue: r.estimatedValue,
+          noticeType: r.noticeType,
+          contentText: opportunityContentText(orgId, r.id),
+        },
+        filters,
+        filters.keywords || filters.naics?.length || filters.states?.length
+          ? 20
+          : 0,
+      ),
+    );
 }
 
 export function getOpportunity(orgId: string, id: string) {
