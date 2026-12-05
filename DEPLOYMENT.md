@@ -39,10 +39,16 @@ Step-by-step (no secrets in chat): **[docs/VERCEL_DB.md](./docs/VERCEL_DB.md)**.
 5. Open **Settings → Integrations** in Bidora — Neon should show **Reachable**; Database query path should say **Neon**.
 6. Discover + SAM sync then **read/write Neon** so notices survive across instances. Other modules still use SQLite until full cutover.
 
-### SAM.gov rate limits (HTTP 429)
+### SAM.gov ingest (bulk extract + API)
 
-If Sync shows `HTTP 429`, wait 1–2 minutes and sync **once**. That is SAM.gov
-throttling your API key, not a Bidora disconnect.
+Discover **Sync** prefers the public **Contract Opportunities** daily CSV from
+[SAM Data Services](https://sam.gov/data-services) (no API key, no Opportunities
+API daily quota). The keyed [Opportunities API](https://open.gsa.gov/api/get-opportunities-public-api/)
+is a fallback only — that API has role-based per-day request limits (exact
+numbers are account-specific; HTTP **429** means quota exhausted).
+
+If Sync still shows `HTTP 429`, it hit the API fallback. Wait, or retry after
+deploy of bulk-first Sync; use **Load sample notices** meanwhile.
 
 ### Verify live APIs (CI / agent)
 
