@@ -10,10 +10,30 @@ const SAM_BASE =
   "https://api.sam.gov/opportunities/v2/search";
 
 const DEFAULT_LIMIT = 25;
-const MAX_RETRIES = 3;
+/** SAM.gov public API rate-limits aggressively — wait longer on 429. */
+const MAX_RETRIES = 4;
 
 function sleep(ms: number) {
   return new Promise((r) => setTimeout(r, ms));
+}
+
+function retryAfterMs(res: Response, attempt: number): number {
+  const header = res.headers?.get?.("retry-after");
+  if (header) {
+    const asInt = Number(header);
+    if (Number.isFinite(asInt) && asInt > 0) {
+      return Math.min(asInt * 1000, 60000);
+    }
+    const asDate = Date.parse(header);
+    if (Number.isFinite(asDate)) {
+      return Math.min(Math.max(asDate - Date.now(), 1000), 60000);
+    }
+  }
+  // 429: 5s, 10s, 20s, 40s — give the SAM quota time to recover
+  if (res.status === 429) {
+    return Math.min(5000 * 2 ** attempt, 45000);
+  }
+  return Math.min(2000 * 2 ** attempt, 15000);
 }
 
 export function samGovApiKey(): string | null {
@@ -150,14 +170,18 @@ export async function fetchSamPage(
 
   if (res.status === 429 || res.status >= 500) {
     if (attempt < MAX_RETRIES) {
-      const backoff = Math.min(2000 * 2 ** attempt, 15000);
-      await sleep(backoff);
+      await sleep(retryAfterMs(res, attempt));
       const next = await fetchSamPage(apiKey, query, attempt + 1);
       return {
         ...next,
         retries: next.retries + 1,
         rateLimited: res.status === 429 || next.rateLimited,
       };
+    }
+    if (res.status === 429) {
+      throw new Error(
+        "SAM.gov rate limit (HTTP 429). Wait about 1–2 minutes, then click Sync SAM.gov again — do not spam Sync.",
+      );
     }
     throw new Error(
       `SAM.gov request failed after retries (HTTP ${res.status})`,

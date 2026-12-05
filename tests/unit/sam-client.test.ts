@@ -145,4 +145,22 @@ describe("fetchSamPage retries", () => {
     expect(String(page.meta?.message || "")).toMatch(/SAM_GOV_API_KEY/i);
     if (prev !== undefined) process.env.SAM_GOV_API_KEY = prev;
   });
+
+  it("surfaces a clear 429 rate-limit message after retries", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue({
+        status: 429,
+        ok: false,
+        headers: { get: () => null },
+        text: async () => "rate limited",
+      }),
+    );
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const promise = fetchSamPage("test-key", { limit: 10, offset: 0 });
+    const expectation = expect(promise).rejects.toThrow(/rate limit|429/i);
+    await vi.runAllTimersAsync();
+    await expectation;
+    vi.useRealTimers();
+  });
 });

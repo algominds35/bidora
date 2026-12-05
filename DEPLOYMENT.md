@@ -30,11 +30,19 @@ After saving env vars: **Redeploy**.
 
 ### Neon setup (preferred durable path)
 
+Step-by-step (no secrets in chat): **[docs/VERCEL_DB.md](./docs/VERCEL_DB.md)**.
+
 1. Create a project at [neon.tech](https://neon.tech).
-2. Copy the **pooled** connection string (`postgresql://…`).
-3. Set `DATABASE_URL` + `DATABASE_DRIVER=postgres` in Vercel.
-4. Open **Settings → Integrations** in Bidora — Neon row should show **Reachable** and schema `neon_core_v1`.
-5. Request-path queries still use SQLite until the async query cutover; Neon is probed/bootstrapped now so production durability is ready.
+2. Copy the **pooled** connection string (`postgresql://…`) in the Neon console only.
+3. In Vercel → Settings → Environment Variables, set `DATABASE_URL` and `DATABASE_DRIVER=postgres` (never paste those values into chat).
+4. **Redeploy** Production.
+5. Open **Settings → Integrations** in Bidora — Neon should show **Reachable**; Database query path should say **Neon**.
+6. Discover + SAM sync then **read/write Neon** so notices survive across instances. Other modules still use SQLite until full cutover.
+
+### SAM.gov rate limits (HTTP 429)
+
+If Sync shows `HTTP 429`, wait 1–2 minutes and sync **once**. That is SAM.gov
+throttling your API key, not a Bidora disconnect.
 
 ### Verify live APIs (CI / agent)
 

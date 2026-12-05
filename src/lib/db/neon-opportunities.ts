@@ -1,0 +1,199 @@
+/**
+ * Durable opportunities read/write on Neon when DATABASE_DRIVER=postgres.
+ * Keeps Discover + SAM sync shared across Vercel instances (unlike /tmp SQLite).
+ */
+import { neon } from "@neondatabase/serverless";
+import { nanoid } from "nanoid";
+import type { NormalizedOpportunity } from "@/lib/integrations/procurement/types";
+import {
+  ensureNeonSchema,
+  neonConfigured,
+  prefersPostgresDriver,
+} from "./neon";
+
+export type NeonOpportunityRow = {
+  id: string;
+  orgId: string;
+  sourceId: string;
+  externalId: string;
+  title: string;
+  agency: string | null;
+  location: string | null;
+  postedAt: string | null;
+  dueAt: string | null;
+  naics: string | null;
+  psc: string | null;
+  setAside: string | null;
+  estimatedValue: number | null;
+  summary: string | null;
+  stage: string;
+  fitScore: number | null;
+  noticeType: string | null;
+  solicitationNumber: string | null;
+  sourceUrl: string | null;
+  isSynthetic: boolean;
+  dismissedAt: string | null;
+  savedAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+};
+
+function postgresUrl(): string | null {
+  const url = process.env.DATABASE_URL?.trim() || "";
+  if (url.startsWith("postgres://") || url.startsWith("postgresql://")) {
+    return url;
+  }
+  return null;
+}
+
+/** True when Sync/Discover should prefer Neon over /tmp SQLite. */
+export function neonOpportunitiesEnabled(): boolean {
+  return prefersPostgresDriver() && neonConfigured();
+}
+
+function sqlClient() {
+  const url = postgresUrl();
+  if (!url) throw new Error("DATABASE_URL missing for Neon opportunities");
+  return neon(url);
+}
+
+function mapRow(r: Record<string, unknown>): NeonOpportunityRow {
+  return {
+    id: String(r.id),
+    orgId: String(r.org_id),
+    sourceId: String(r.source_id),
+    externalId: String(r.external_id ?? ""),
+    title: String(r.title),
+    agency: r.agency != null ? String(r.agency) : null,
+    location: r.location != null ? String(r.location) : null,
+    postedAt: r.posted_at != null ? String(r.posted_at) : null,
+    dueAt: r.due_at != null ? String(r.due_at) : null,
+    naics: r.naics != null ? String(r.naics) : null,
+    psc: r.psc != null ? String(r.psc) : null,
+    setAside: r.set_aside != null ? String(r.set_aside) : null,
+    estimatedValue:
+      r.estimated_value != null ? Number(r.estimated_value) : null,
+    summary: r.summary != null ? String(r.summary) : null,
+    stage: String(r.stage || "new"),
+    fitScore: r.fit_score != null ? Number(r.fit_score) : null,
+    noticeType: r.notice_type != null ? String(r.notice_type) : null,
+    solicitationNumber:
+      r.solicitation_number != null ? String(r.solicitation_number) : null,
+    sourceUrl: r.source_url != null ? String(r.source_url) : null,
+    isSynthetic: Boolean(r.is_synthetic),
+    dismissedAt: r.dismissed_at != null ? String(r.dismissed_at) : null,
+    savedAt: r.saved_at != null ? String(r.saved_at) : null,
+    createdAt: String(r.created_at ?? new Date().toISOString()),
+    updatedAt: String(r.updated_at ?? new Date().toISOString()),
+  };
+}
+
+/** Ensure org + sources exist so opportunity FKs succeed. */
+export async function ensureNeonOrgScaffold(input: {
+  orgId: string;
+  orgName?: string;
+  orgSlug?: string;
+}): Promise<void> {
+  const schema = await ensureNeonSchema();
+  if (!schema.ok) throw new Error(schema.detail);
+
+  const sql = sqlClient();
+  const name = input.orgName || "Workspace";
+  const slug = input.orgSlug || `org-${input.orgId.slice(0, 8)}`;
+
+  await sql`
+    insert into orgs (id, name, slug)
+    values (${input.orgId}, ${name}, ${slug})
+    on conflict (id) do update set name = excluded.name
+  `;
+  await sql`
+    insert into opportunity_sources (id, name, base_url)
+    values ('sam_gov', 'SAM.gov', 'https://sam.gov')
+    on conflict (id) do nothing
+  `;
+  await sql`
+    insert into opportunity_sources (id, name, base_url)
+    values ('manual', 'Manual / Invited', null)
+    on conflict (id) do nothing
+  `;
+}
+
+export async function listNeonOpportunitiesForOrg(
+  orgId: string,
+): Promise<NeonOpportunityRow[]> {
+  const sql = sqlClient();
+  const rows = await sql`
+    select *
+    from opportunities
+    where org_id = ${orgId}
+    order by posted_at desc nulls last, created_at desc
+  `;
+  return (rows as Record<string, unknown>[]).map(mapRow);
+}
+
+export async function upsertNeonOpportunityForOrg(
+  orgId: string,
+  item: NormalizedOpportunity,
+  opts?: { stage?: string },
+): Promise<{ id: string; created: boolean; duplicate: boolean }> {
+  const sql = sqlClient();
+  const now = new Date().toISOString();
+  const stage = opts?.stage || "new";
+  const naics = JSON.stringify(item.naics ?? []);
+  const psc = JSON.stringify(item.psc ?? []);
+  const isSynthetic = Boolean(item.isSynthetic);
+
+  const existing = await sql`
+    select id from opportunities
+    where org_id = ${orgId}
+      and source_id = ${item.sourceId}
+      and external_id = ${item.externalId}
+    limit 1
+  `;
+  const existingId =
+    Array.isArray(existing) && existing[0]
+      ? String((existing[0] as { id: string }).id)
+      : null;
+
+  if (existingId) {
+    await sql`
+      update opportunities set
+        title = ${item.title},
+        agency = ${item.agency ?? null},
+        location = ${item.location ?? null},
+        posted_at = ${item.postedAt ?? null},
+        due_at = ${item.dueAt ?? null},
+        naics = ${naics},
+        psc = ${psc},
+        set_aside = ${item.setAside ?? null},
+        estimated_value = ${item.estimatedValue ?? null},
+        summary = ${item.summary ?? null},
+        notice_type = ${item.noticeType ?? null},
+        solicitation_number = ${item.solicitationNumber ?? null},
+        source_url = ${item.sourceUrl ?? null},
+        is_synthetic = ${isSynthetic},
+        updated_at = ${now}
+      where id = ${existingId}
+    `;
+    return { id: existingId, created: false, duplicate: true };
+  }
+
+  const id = nanoid();
+  await sql`
+    insert into opportunities (
+      id, org_id, source_id, external_id, title, agency, location,
+      posted_at, due_at, naics, psc, set_aside, estimated_value, summary,
+      stage, notice_type, solicitation_number, source_url, is_synthetic,
+      saved_at, created_at, updated_at
+    ) values (
+      ${id}, ${orgId}, ${item.sourceId}, ${item.externalId}, ${item.title},
+      ${item.agency ?? null}, ${item.location ?? null},
+      ${item.postedAt ?? null}, ${item.dueAt ?? null}, ${naics}, ${psc},
+      ${item.setAside ?? null}, ${item.estimatedValue ?? null},
+      ${item.summary ?? null}, ${stage}, ${item.noticeType ?? null},
+      ${item.solicitationNumber ?? null}, ${item.sourceUrl ?? null},
+      ${isSynthetic}, ${now}, ${now}, ${now}
+    )
+  `;
+  return { id, created: true, duplicate: false };
+}

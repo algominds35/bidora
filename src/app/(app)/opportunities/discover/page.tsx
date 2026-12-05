@@ -4,7 +4,7 @@ import { redirect } from "next/navigation";
 import { Briefcase, Compass, Sparkles, Target } from "lucide-react";
 import { getSession } from "@/lib/auth/session";
 import {
-  listDiscoverOpportunities,
+  listDiscoverOpportunitiesDurable,
   listSearchProfiles,
   profileToFilters,
 } from "@/lib/queries/opportunities";
@@ -50,7 +50,7 @@ async function DiscoverBody({
   const source = typeof sp.source === "string" ? sp.source : undefined;
 
   let profiles: ReturnType<typeof listSearchProfiles> = [];
-  let rows: ReturnType<typeof listDiscoverOpportunities> = [];
+  let rows: Awaited<ReturnType<typeof listDiscoverOpportunitiesDurable>> = [];
   let failCounts: Record<string, number> = {};
   let loadError: string | null = null;
 
@@ -70,7 +70,7 @@ async function DiscoverBody({
             : [],
         };
 
-    rows = listDiscoverOpportunities(session.orgId, filters);
+    rows = await listDiscoverOpportunitiesDurable(session.orgId, filters);
     if (source === "live") rows = rows.filter((r) => !r.isSynthetic);
     if (source === "demo") rows = rows.filter((r) => r.isSynthetic);
 
@@ -279,7 +279,7 @@ async function DiscoverBody({
           }
           description={
             samReady
-              ? "SAM.gov is connected. Click Sync SAM.gov to pull live notices into this firm. Fresh workspaces start empty until you sync."
+              ? "SAM.gov is connected. Click Sync SAM.gov once to pull live notices. If you see HTTP 429, wait 1–2 minutes and try again (do not spam Sync). Fresh firms stay empty until a sync succeeds."
               : "No live SAM data without an API key. Create a manual opportunity or use Enter demo workspace."
           }
           action={
