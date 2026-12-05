@@ -191,21 +191,19 @@ export async function syncSamGovSearch(
       const bulk = await searchSamBulkCsv({
         keywords,
         limit: 25,
-        maxScan: 5000,
-        timeoutMs: 50_000,
+        maxScan: 2500,
+        timeoutMs: 25_000,
       });
       items = bulk.items;
       bulkScanned = bulk.scanned;
       ingestSource = "bulk_csv";
     } catch (bulkErr) {
-      console.error(
-        "[bidora] sam bulk csv failed; trying Opportunities API",
-        bulkErr instanceof Error ? bulkErr.message : bulkErr,
-      );
+      const bulkMsg =
+        bulkErr instanceof Error ? bulkErr.message : String(bulkErr);
+      console.error("[bidora] sam bulk csv failed; trying Opportunities API", bulkMsg);
       if (!samGovAdapter.configured()) {
         return {
-          error:
-            "SAM bulk extract failed and SAM_GOV_API_KEY is not set. Try Load sample notices, or retry Sync later.",
+          error: `SAM daily extract failed (${bulkMsg.slice(0, 120)}). Try Load sample notices, or Sync again in a minute.`,
         };
       }
       const page = await samGovAdapter.search({
@@ -214,7 +212,9 @@ export async function syncSamGovSearch(
         offset: 0,
       });
       if (page.meta.message && page.items.length === 0) {
-        return { error: page.meta.message };
+        return {
+          error: `${page.meta.message} (daily extract also failed: ${bulkMsg.slice(0, 80)})`,
+        };
       }
       items = page.items;
       ingestSource = "opportunities_api";
@@ -234,13 +234,21 @@ export async function syncSamGovSearch(
       neonOpportunitiesEnabled,
       upsertNeonOpportunityForOrg,
     } = await import("@/lib/db/neon-opportunities");
-    const useNeon = neonOpportunitiesEnabled();
+    let useNeon = neonOpportunitiesEnabled();
     if (useNeon) {
-      await ensureNeonOrgScaffold({
-        orgId: session.orgId,
-        orgName: session.orgName,
-        orgSlug: session.orgSlug,
-      });
+      try {
+        await ensureNeonOrgScaffold({
+          orgId: session.orgId,
+          orgName: session.orgName,
+          orgSlug: session.orgSlug,
+        });
+      } catch (neonErr) {
+        console.error(
+          "[bidora] neon scaffold failed; continuing with SQLite",
+          neonErr instanceof Error ? neonErr.message : neonErr,
+        );
+        useNeon = false;
+      }
     }
 
     let created = 0;
@@ -249,24 +257,36 @@ export async function syncSamGovSearch(
     for (const item of items) {
       const liveItem = { ...item, isSynthetic: false as const };
       try {
+        let saved = false;
         if (useNeon) {
-          const result = await upsertNeonOpportunityForOrg(
-            session.orgId,
-            liveItem,
-            { stage: "new" },
-          );
-          if (result.created) created += 1;
-          if (result.duplicate) duplicates += 1;
-          // Best-effort mirror onto this instance's SQLite for same-request UI.
           try {
-            upsertOpportunityForOrg(session.orgId, liveItem, {
-              actorUserId: session.userId,
-              stage: "new",
-            });
-          } catch {
-            /* ignore sqlite mirror */
+            const result = await upsertNeonOpportunityForOrg(
+              session.orgId,
+              liveItem,
+              { stage: "new" },
+            );
+            if (result.created) created += 1;
+            if (result.duplicate) duplicates += 1;
+            saved = true;
+            try {
+              upsertOpportunityForOrg(session.orgId, liveItem, {
+                actorUserId: session.userId,
+                stage: "new",
+              });
+            } catch {
+              /* ignore sqlite mirror */
+            }
+          } catch (neonUpsertErr) {
+            console.error(
+              "[bidora] neon upsert failed; sqlite fallback",
+              neonUpsertErr instanceof Error
+                ? neonUpsertErr.message
+                : neonUpsertErr,
+            );
+            useNeon = false;
           }
-        } else {
+        }
+        if (!saved) {
           const result = upsertOpportunityForOrg(session.orgId, liveItem, {
             actorUserId: session.userId,
             stage: "new",
@@ -349,8 +369,9 @@ export async function syncSamGovSearch(
       };
     }
     return {
-      error:
-        "SAM.gov sync failed. Refresh the page, wait a bit, then Sync once. If Neon is set, check Settings → Integrations.",
+      error: msg
+        ? `SAM.gov sync failed: ${msg.slice(0, 180)}. Try Load sample notices, or Sync again.`
+        : "SAM.gov sync failed. Try Load sample notices, or Sync again.",
     };
   }
 }
