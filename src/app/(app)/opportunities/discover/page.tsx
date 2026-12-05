@@ -266,7 +266,12 @@ async function DiscoverBody({
         ))}
         <div className="ml-auto">
           {samReady ? (
-            <SyncSamForm compact />
+            // Only one Sync control when the table has rows; empty state owns Sync below.
+            rows.length > 0 ? (
+              <SyncSamForm compact />
+            ) : (
+              <Badge variant="outline">Sync below</Badge>
+            )
           ) : (
             <Badge variant="warn">SAM key needed for live sync</Badge>
           )}
@@ -282,7 +287,7 @@ async function DiscoverBody({
           }
           description={
             samReady
-              ? "SAM.gov is connected. Click Sync SAM.gov once to pull live notices. If you see HTTP 429, wait 1–2 minutes and try again (do not spam Sync). Fresh firms stay empty until a sync succeeds."
+              ? "SAM.gov is connected. Use Sync once to pull live notices. Their public API rate-limits busy keys (HTTP 429) — Bidora will pause the button so you don’t make it worse. Fresh firms stay empty until one sync succeeds."
               : "No live SAM data without an API key. Create a manual opportunity or use Enter demo workspace."
           }
           action={
