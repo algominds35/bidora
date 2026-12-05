@@ -12,7 +12,7 @@ import {
 } from "@/lib/db/schema";
 import { ROLE_LABELS, type Role } from "@/lib/constants";
 import { can } from "@/lib/auth/rbac";
-import { ensureDefaultPipelineStages } from "@/lib/collaboration/actions";
+import { ensureDefaultPipelineStages } from "@/lib/collaboration/stages";
 import {
   InviteForm,
   RoleForm,
@@ -50,7 +50,7 @@ export default async function SettingsPage() {
     .where(eq(orgInvites.orgId, session.orgId))
     .all();
 
-  const stages = await ensureDefaultPipelineStages(session.orgId);
+  const stages = ensureDefaultPipelineStages(session.orgId);
 
   let disciplines: string[] = [];
   try {

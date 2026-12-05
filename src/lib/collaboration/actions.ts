@@ -5,7 +5,7 @@ import { revalidatePath } from "next/cache";
 import { nanoid } from "nanoid";
 import { authorize } from "@/lib/auth/rbac";
 import { getSession } from "@/lib/auth/session";
-import { OPPORTUNITY_STAGES, STAGE_LABELS } from "@/lib/constants";
+import { OPPORTUNITY_STAGES } from "@/lib/constants";
 import { createNotification } from "@/lib/notifications/service";
 import { db } from "@/lib/db";
 import {
@@ -17,39 +17,12 @@ import {
   pipelineStages,
   users,
 } from "@/lib/db/schema";
-
 export type ActionState = { error?: string; ok?: boolean; message?: string };
 
 async function requireSession() {
   const session = await getSession();
   if (!session?.orgId) throw new Error("UNAUTHORIZED");
   return session;
-}
-
-export async function ensureDefaultPipelineStages(orgId: string) {
-  const existing = db
-    .select()
-    .from(pipelineStages)
-    .where(eq(pipelineStages.orgId, orgId))
-    .all();
-  if (existing.length > 0) return existing;
-  OPPORTUNITY_STAGES.forEach((key, i) => {
-    db.insert(pipelineStages)
-      .values({
-        id: nanoid(),
-        orgId,
-        stageKey: key,
-        label: STAGE_LABELS[key],
-        sortOrder: i,
-        isActive: true,
-      })
-      .run();
-  });
-  return db
-    .select()
-    .from(pipelineStages)
-    .where(eq(pipelineStages.orgId, orgId))
-    .all();
 }
 
 export async function updateStageLabel(

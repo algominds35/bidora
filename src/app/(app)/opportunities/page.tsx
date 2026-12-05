@@ -7,7 +7,7 @@ import {
   listPipelineOpportunities,
   stageCounts,
 } from "@/lib/queries/opportunities";
-import { ensureDefaultPipelineStages } from "@/lib/collaboration/actions";
+import { ensureDefaultPipelineStages } from "@/lib/collaboration/stages";
 import { OpportunitiesTable } from "@/components/opportunities/opportunities-table";
 import { PipelineKanban } from "@/components/opportunities/pipeline-kanban";
 import { EmptyState } from "@/components/ui/empty-state";
@@ -22,7 +22,7 @@ async function PipelineBody({ view }: { view: string }) {
   const session = await getSession();
   if (!session?.orgId) redirect("/onboarding");
 
-  const stages = await ensureDefaultPipelineStages(session.orgId);
+  const stages = ensureDefaultPipelineStages(session.orgId);
   const activeStages = stages
     .filter((s) => s.isActive)
     .sort((a, b) => a.sortOrder - b.sortOrder)
