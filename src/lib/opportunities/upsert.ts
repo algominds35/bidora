@@ -132,21 +132,25 @@ export function upsertOpportunityForOrg(
   }
 
   if (opts?.actorUserId) {
-    db.insert(auditLogs)
-      .values({
-        id: nanoid(),
-        orgId,
-        actorUserId: opts.actorUserId,
-        action: "opportunity.upsert",
-        entityType: "opportunity",
-        entityId: id,
-        meta: JSON.stringify({
-          sourceId: item.sourceId,
-          externalId: item.externalId,
-          isSynthetic: item.isSynthetic,
-        }),
-      })
-      .run();
+    try {
+      db.insert(auditLogs)
+        .values({
+          id: nanoid(),
+          orgId,
+          actorUserId: opts.actorUserId,
+          action: "opportunity.upsert",
+          entityType: "opportunity",
+          entityId: id,
+          meta: JSON.stringify({
+            sourceId: item.sourceId,
+            externalId: item.externalId,
+            isSynthetic: item.isSynthetic,
+          }),
+        })
+        .run();
+    } catch {
+      // Audit is best-effort — missing user row on /tmp must not block upsert.
+    }
   }
 
   return {

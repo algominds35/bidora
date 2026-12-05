@@ -21,8 +21,9 @@ export default function DiscoverError({
         Discover couldn’t load
       </h1>
       <p className="text-[13px] text-[var(--muted)]">
-        This is usually a temporary server glitch on the demo SQLite host. Try
-        again, or open Pipeline / re-enter the demo workspace.
+        Temporary glitch on the SQLite demo host (multi-instance /tmp). Try
+        again, Sync from Overview after reload, or use{" "}
+        <strong>Enter demo workspace</strong> on Sign in for a seeded firm.
       </p>
       {error.digest ? (
         <p className="text-[11px] text-[var(--muted)]">Ref {error.digest}</p>
@@ -31,6 +32,11 @@ export default function DiscoverError({
         <Button type="button" onClick={reset}>
           Try again
         </Button>
+        <Link href="/opportunities/discover">
+          <Button type="button" variant="outline">
+            Reload Discover
+          </Button>
+        </Link>
         <Link href="/opportunities">
           <Button type="button" variant="outline">
             Open Pipeline

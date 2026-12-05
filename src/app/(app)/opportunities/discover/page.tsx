@@ -49,41 +49,51 @@ async function DiscoverBody({
   const naics = typeof sp.naics === "string" ? sp.naics : undefined;
   const source = typeof sp.source === "string" ? sp.source : undefined;
 
-  const profiles = listSearchProfiles(session.orgId);
-  const activeProfile = profileId
-    ? profiles.find((p) => p.id === profileId)
-    : undefined;
+  let profiles: ReturnType<typeof listSearchProfiles> = [];
+  let rows: ReturnType<typeof listDiscoverOpportunities> = [];
+  let failCounts: Record<string, number> = {};
+  let loadError: string | null = null;
+
+  try {
+    profiles = listSearchProfiles(session.orgId);
+    const activeProfile = profileId
+      ? profiles.find((p) => p.id === profileId)
+      : undefined;
+
+    const filters = activeProfile
+      ? profileToFilters(activeProfile)
+      : {
+          keywords: q,
+          states: state ? [state.toUpperCase()] : [],
+          naics: naics
+            ? naics.split(",").map((s) => s.trim()).filter(Boolean)
+            : [],
+        };
+
+    rows = listDiscoverOpportunities(session.orgId, filters);
+    if (source === "live") rows = rows.filter((r) => !r.isSynthetic);
+    if (source === "demo") rows = rows.filter((r) => r.isSynthetic);
+
+    try {
+      failCounts = eligibilityFailCountsByOpportunity(session.orgId);
+    } catch (err) {
+      console.error(
+        "[bidora] eligibilityFailCountsByOpportunity",
+        err instanceof Error ? err.message : err,
+      );
+    }
+  } catch (err) {
+    loadError = err instanceof Error ? err.message : "Discover query failed";
+    console.error("[bidora] DiscoverBody load", loadError);
+  }
 
   const hasActiveFilters = Boolean(
-    activeProfile ||
+    profileId ||
       (q && q.trim()) ||
       (state && state.trim()) ||
       (naics && naics.trim()),
   );
 
-  const filters = activeProfile
-    ? profileToFilters(activeProfile)
-    : {
-        keywords: q,
-        states: state ? [state.toUpperCase()] : [],
-        naics: naics
-          ? naics.split(",").map((s) => s.trim()).filter(Boolean)
-          : [],
-      };
-
-  let rows = listDiscoverOpportunities(session.orgId, filters);
-  if (source === "live") rows = rows.filter((r) => !r.isSynthetic);
-  if (source === "demo") rows = rows.filter((r) => r.isSynthetic);
-
-  let failCounts: Record<string, number> = {};
-  try {
-    failCounts = eligibilityFailCountsByOpportunity(session.orgId);
-  } catch (err) {
-    console.error(
-      "[bidora] eligibilityFailCountsByOpportunity",
-      err instanceof Error ? err.message : err,
-    );
-  }
   const samReady = samGovConfigured();
   // Fit uses stored library score — same definition as Overview / Pipeline.
   const strongFit = rows.filter(
@@ -131,6 +141,20 @@ async function DiscoverBody({
         </div>
       </div>
 
+      {loadError ? (
+        <div
+          className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-[13px] text-amber-950"
+          role="status"
+        >
+          Discover hit a temporary database glitch on this server instance.
+          Use <strong>Sync SAM.gov</strong> below or open{" "}
+          <Link href="/opportunities" className="underline">
+            Pipeline
+          </Link>
+          .
+        </div>
+      ) : null}
+
       <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-4">
         <KpiCard
           label="Total Opportunities"
@@ -161,7 +185,11 @@ async function DiscoverBody({
           value={samReady ? "Connected" : "Setup"}
           icon={Compass}
           hint={
-            aiConfigured() ? "AI key present" : "AI/semantic optional"
+            samReady
+              ? aiConfigured()
+                ? "API + AI keys present"
+                : "API key present"
+              : "Add SAM_GOV_API_KEY"
           }
         />
       </div>
@@ -233,9 +261,9 @@ async function DiscoverBody({
             </Badge>
           </Link>
         ))}
-        <div className="ml-auto flex items-center gap-2">
+        <div className="ml-auto">
           {samReady ? (
-            <SyncSamForm />
+            <SyncSamForm compact />
           ) : (
             <Badge variant="warn">SAM key needed for live sync</Badge>
           )}
@@ -244,16 +272,31 @@ async function DiscoverBody({
 
       {rows.length === 0 ? (
         <EmptyState
-          title="No matching opportunities"
+          title={
+            loadError
+              ? "Discover temporarily unavailable"
+              : "No opportunities in this workspace yet"
+          }
           description={
             samReady
-              ? "Try broader filters or run a SAM.gov sync."
-              : "No live SAM data without an API key. Create a manual opportunity or use demo rows."
+              ? "SAM.gov is connected. Click Sync SAM.gov to pull live notices into this firm. Fresh workspaces start empty until you sync."
+              : "No live SAM data without an API key. Create a manual opportunity or use Enter demo workspace."
           }
           action={
-            <Link href="/opportunities/new">
-              <Button size="sm">Create manual opportunity</Button>
-            </Link>
+            <div className="flex w-full max-w-md flex-col items-center gap-2">
+              {samReady ? <SyncSamForm /> : null}
+              <Link href="/opportunities/new">
+                <Button size="sm" variant={samReady ? "outline" : "default"}>
+                  Create manual opportunity
+                </Button>
+              </Link>
+              <Link
+                href="/login"
+                className="text-[12px] text-[var(--muted)] underline-offset-2 hover:underline"
+              >
+                Or open the seeded demo workspace from Sign in
+              </Link>
+            </div>
           }
         />
       ) : (

@@ -934,48 +934,44 @@ export function reconcileSessionOrg(
     .prepare("SELECT id FROM orgs WHERE id = ?")
     .get(session.orgId) as { id: string } | undefined;
 
-  if (isDemoSession(session)) {
-    if (!org) {
-      hydrateDemoSessionOrg(sqlite, session);
+  try {
+    if (isDemoSession(session)) {
+      if (!org) {
+        hydrateDemoSessionOrg(sqlite, session);
+        return;
+      }
+      ensureDemoStages(sqlite, session.orgId);
+      ensureDemoLibrary(
+        sqlite,
+        session.orgId,
+        DEMO_IDS.officeId,
+        session.memberId || DEMO_IDS.memberId,
+      );
       return;
     }
-    ensureDemoStages(sqlite, session.orgId);
-    ensureDemoLibrary(
-      sqlite,
-      session.orgId,
-      DEMO_IDS.officeId,
-      session.memberId || DEMO_IDS.memberId,
-    );
-    return;
-  }
 
-  if (org) {
+    if (!org) {
+      const now = new Date().toISOString();
+      sqlite
+        .prepare(
+          `INSERT OR IGNORE INTO orgs (
+            id, name, slug, brand_display_name, plan_status, is_demo,
+            onboarding_completed_at, created_at, updated_at, disciplines, certifications, primary_naics
+          ) VALUES (?, ?, ?, ?, 'trialing', 0, ?, ?, ?, '[]', '{}', '[]')`,
+        )
+        .run(
+          session.orgId,
+          session.orgName || "Workspace",
+          session.orgSlug || `org-${session.orgId.slice(0, 8)}`,
+          session.orgName || "Workspace",
+          now,
+          now,
+          now,
+        );
+    }
+
     ensureDemoStages(sqlite, session.orgId);
     ensureSessionUserAndMember(sqlite, session);
-    return;
-  }
-
-  const now = new Date().toISOString();
-  try {
-    sqlite
-      .prepare(
-        `INSERT OR IGNORE INTO orgs (
-          id, name, slug, brand_display_name, plan_status, is_demo,
-          onboarding_completed_at, created_at, updated_at, disciplines, certifications, primary_naics
-        ) VALUES (?, ?, ?, ?, 'trialing', 0, ?, ?, ?, '[]', '{}', '[]')`,
-      )
-      .run(
-        session.orgId,
-        session.orgName || "Workspace",
-        session.orgSlug || `org-${session.orgId.slice(0, 8)}`,
-        session.orgName || "Workspace",
-        now,
-        now,
-        now,
-      );
-
-    ensureSessionUserAndMember(sqlite, session);
-    ensureDemoStages(sqlite, session.orgId);
   } catch (err) {
     // Never 500 the shell because /tmp reconcile raced — log and continue.
     console.error(

@@ -161,58 +161,119 @@ export async function syncSamGovSearch(
   _prev: ActionState,
   formData: FormData,
 ): Promise<ActionState> {
-  const session = await requireOrgSession();
-  authorize(session, "pipeline.admin");
+  try {
+    const session = await requireOrgSession();
+    authorize(session, "pipeline.admin");
 
-  if (!samGovAdapter.configured()) {
+    // Heal /tmp instance graph before FK-sensitive upserts (sources, user, stages).
+    const { ensureDemoReady, reconcileDbSession } = await import("@/lib/db");
+    ensureDemoReady();
+    reconcileDbSession(session);
+
+    if (!samGovAdapter.configured()) {
+      return {
+        error:
+          "SAM_GOV_API_KEY is not configured. Live SAM.gov notices cannot be fetched. Demo/manual opportunities remain available and are labeled separately.",
+      };
+    }
+
+    const keywords =
+      String(formData.get("keywords") || "").trim() ||
+      "architecture engineering";
+    const page = await samGovAdapter.search({
+      keywords,
+      limit: 25,
+      offset: 0,
+    });
+
+    if (page.meta.message && page.items.length === 0) {
+      return { error: page.meta.message };
+    }
+
+    if (page.items.length === 0) {
+      return {
+        error:
+          "SAM.gov returned 0 notices for those keywords. Try broader terms (e.g. architecture, engineering).",
+      };
+    }
+
+    let created = 0;
+    let duplicates = 0;
+    let failed = 0;
+    for (const item of page.items) {
+      try {
+        // Never allow synthetic flag on live SAM rows
+        const result = upsertOpportunityForOrg(
+          session.orgId,
+          { ...item, isSynthetic: false },
+          { actorUserId: session.userId, stage: "new" },
+        );
+        if (result.created) created += 1;
+        if (result.duplicate) duplicates += 1;
+      } catch (err) {
+        failed += 1;
+        console.error(
+          "[bidora] sam upsert failed",
+          item.externalId,
+          err instanceof Error ? err.message : err,
+        );
+      }
+    }
+
+    try {
+      db.insert(auditLogs)
+        .values({
+          id: nanoid(),
+          orgId: session.orgId,
+          actorUserId: session.userId,
+          action: "sam.sync",
+          entityType: "opportunity",
+          entityId: null,
+          meta: JSON.stringify({
+            created,
+            duplicates,
+            failed,
+            keywords,
+            total: page.total,
+          }),
+        })
+        .run();
+    } catch (err) {
+      console.error(
+        "[bidora] sam.sync audit failed",
+        err instanceof Error ? err.message : err,
+      );
+    }
+
+    revalidatePath("/opportunities");
+    revalidatePath("/opportunities/discover");
+    revalidatePath("/overview");
+
+    if (created + duplicates === 0) {
+      return {
+        error:
+          failed > 0
+            ? `SAM.gov returned ${page.items.length} notices but none could be saved (${failed} failed). Try Sync again.`
+            : "SAM.gov sync saved 0 notices. Try Sync again.",
+      };
+    }
+
+    return {
+      ok: true,
+      message: `SAM.gov sync: ${created} new, ${duplicates} updated${failed ? `, ${failed} failed` : ""}.`,
+    };
+  } catch (err) {
+    console.error(
+      "[bidora] syncSamGovSearch",
+      err instanceof Error ? err.message : err,
+    );
     return {
       error:
-        "SAM_GOV_API_KEY is not configured. Live SAM.gov notices cannot be fetched. Demo/manual opportunities remain available and are labeled separately.",
+        err instanceof Error && err.message === "FORBIDDEN"
+          ? "You do not have permission to sync SAM.gov."
+          : "SAM.gov sync failed on this server instance. Click Sync again — if it keeps failing, use Enter demo workspace or set Neon DATABASE_URL.",
     };
   }
-
-  const keywords = String(formData.get("keywords") || "").trim() || "architecture engineering";
-  const page = await samGovAdapter.search({
-    keywords,
-    limit: 25,
-    offset: 0,
-  });
-
-  if (page.meta.message && page.items.length === 0) {
-    return { error: page.meta.message };
-  }
-
-  let created = 0;
-  let duplicates = 0;
-  for (const item of page.items) {
-    // Never allow synthetic flag on live SAM rows
-    const result = upsertOpportunityForOrg(
-      session.orgId,
-      { ...item, isSynthetic: false },
-      { actorUserId: session.userId, stage: "new" },
-    );
-    if (result.created) created += 1;
-    if (result.duplicate) duplicates += 1;
-  }
-
-  db.insert(auditLogs)
-    .values({
-      id: nanoid(),
-      orgId: session.orgId,
-      actorUserId: session.userId,
-      action: "sam.sync",
-      entityType: "opportunity",
-      entityId: null,
-      meta: JSON.stringify({ created, duplicates, keywords, total: page.total }),
-    })
-    .run();
-
-  revalidatePath("/opportunities");
-  revalidatePath("/opportunities/discover");
-  return {
-    ok: true,
-    message: `SAM.gov sync: ${created} new, ${duplicates} duplicates skipped/updated.`,
-  };
 }
 
 export async function saveSearchProfile(

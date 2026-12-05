@@ -5,12 +5,14 @@ import { eq } from "drizzle-orm";
 import { redirect } from "next/navigation";
 import { nanoid } from "nanoid";
 import { z } from "zod";
+import { OPPORTUNITY_STAGES, STAGE_LABELS } from "../constants";
 import { db } from "../db";
 import {
   auditLogs,
   orgMembers,
   orgOffices,
   orgs,
+  pipelineStages,
   subscriptions,
   users,
 } from "../db/schema";
@@ -232,6 +234,19 @@ async function createOrgForUser(userId: string, orgName: string) {
       ).toISOString(),
     })
     .run();
+
+  OPPORTUNITY_STAGES.forEach((key, i) => {
+    db.insert(pipelineStages)
+      .values({
+        id: nanoid(),
+        orgId,
+        stageKey: key,
+        label: STAGE_LABELS[key],
+        sortOrder: i,
+        isActive: true,
+      })
+      .run();
+  });
 
   db.insert(auditLogs)
     .values({

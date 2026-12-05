@@ -17,7 +17,14 @@ export default async function AppLayout({
     return <>{children}</>;
   }
 
-  reconcileDbSession(session);
+  try {
+    reconcileDbSession(session);
+  } catch (err) {
+    console.error(
+      "[bidora] reconcileDbSession",
+      err instanceof Error ? err.message : err,
+    );
+  }
 
   return (
     <div className="flex h-screen max-w-[100vw] overflow-hidden bg-[var(--cloud)]">
