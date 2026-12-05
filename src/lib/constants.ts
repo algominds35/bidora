@@ -54,7 +54,8 @@ export const STAGE_LABELS: Record<OpportunityStage, string> = {
 /** Nav for authenticated shell — mirrors PRODUCT_SPEC modules */
 export const APP_NAV = [
   { href: "/overview", label: "Overview", icon: "LayoutDashboard" },
-  { href: "/opportunities", label: "Opportunities", icon: "Search" },
+  { href: "/opportunities", label: "Pipeline", icon: "Kanban" },
+  { href: "/opportunities/discover", label: "Discover", icon: "Search" },
   { href: "/projects", label: "Projects", icon: "FolderKanban" },
   { href: "/people", label: "People", icon: "Users" },
   { href: "/packages", label: "Packages", icon: "FileStack" },

@@ -6,6 +6,7 @@ export function ConnectionBanner() {
   if (!status.supabase) missing.push("Supabase Auth");
   if (!status.stripe) missing.push("Stripe");
   if (!status.samGov) missing.push("SAM.gov");
+  if (!status.ai) missing.push("AI extraction");
 
   if (missing.length === 0) return null;
 

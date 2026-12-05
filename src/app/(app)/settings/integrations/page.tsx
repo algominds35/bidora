@@ -37,9 +37,16 @@ export default async function IntegrationsPage() {
     {
       name: "SAM.gov",
       detail: status.samGov
-        ? "SAM_GOV_API_KEY present"
-        : "Missing key — opportunity ingest blocked until Phase 2 credentials",
+        ? "SAM_GOV_API_KEY present — live Opportunities API sync enabled"
+        : "Missing key — live ingest blocked; Discover shows labeled synthetic/manual only",
       ok: status.samGov,
+    },
+    {
+      name: "AI extraction",
+      detail: status.ai
+        ? "OPENAI_API_KEY or ANTHROPIC_API_KEY present (provider adapter scaffold)"
+        : "No AI key — document ingest uses heuristic extraction with citations",
+      ok: status.ai,
     },
     {
       name: "Database",

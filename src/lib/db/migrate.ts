@@ -3,7 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 
 /**
- * Idempotent SQLite bootstrap for Phase 1.
+ * Idempotent SQLite bootstrap for Phase 1–2.
  * Schema mirrors DATABASE_SCHEMA.md (Postgres-oriented); this file is the
  * local fallback when Docker/Postgres is unavailable.
  */
@@ -97,6 +97,7 @@ CREATE TABLE IF NOT EXISTS opportunities (
   posted_at TEXT,
   due_at TEXT,
   naics TEXT,
+  psc TEXT,
   set_aside TEXT,
   estimated_value REAL,
   raw_metadata TEXT,
@@ -104,12 +105,108 @@ CREATE TABLE IF NOT EXISTS opportunities (
   stage TEXT NOT NULL DEFAULT 'new',
   owner_member_id TEXT,
   fit_score REAL,
+  notice_type TEXT,
+  solicitation_number TEXT,
+  source_url TEXT,
+  is_synthetic INTEGER NOT NULL DEFAULT 0,
+  amendment_of_external_id TEXT,
+  dismissed_at TEXT,
+  saved_at TEXT,
+  updated_at TEXT NOT NULL DEFAULT (datetime('now')),
   created_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
 CREATE UNIQUE INDEX IF NOT EXISTS opportunities_org_source_ext
   ON opportunities(org_id, source_id, external_id);
 CREATE INDEX IF NOT EXISTS opportunities_org_stage_due
   ON opportunities(org_id, stage, due_at);
+
+CREATE TABLE IF NOT EXISTS search_profiles (
+  id TEXT PRIMARY KEY,
+  org_id TEXT NOT NULL REFERENCES orgs(id) ON DELETE CASCADE,
+  name TEXT NOT NULL,
+  disciplines TEXT,
+  keywords TEXT,
+  states TEXT,
+  naics TEXT,
+  psc TEXT,
+  set_aside TEXT,
+  value_min REAL,
+  value_max REAL,
+  sources TEXT,
+  is_active INTEGER NOT NULL DEFAULT 1,
+  created_by TEXT,
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
+CREATE TABLE IF NOT EXISTS documents (
+  id TEXT PRIMARY KEY,
+  org_id TEXT NOT NULL REFERENCES orgs(id) ON DELETE CASCADE,
+  opportunity_id TEXT REFERENCES opportunities(id) ON DELETE CASCADE,
+  project_id TEXT,
+  kind TEXT NOT NULL DEFAULT 'solicitation',
+  filename TEXT NOT NULL,
+  content_type TEXT NOT NULL,
+  storage_key TEXT NOT NULL,
+  byte_size INTEGER NOT NULL DEFAULT 0,
+  sha256 TEXT,
+  page_count INTEGER,
+  parse_status TEXT NOT NULL DEFAULT 'pending',
+  created_by TEXT,
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE INDEX IF NOT EXISTS documents_org_opp ON documents(org_id, opportunity_id);
+
+CREATE TABLE IF NOT EXISTS document_chunks (
+  id TEXT PRIMARY KEY,
+  org_id TEXT NOT NULL REFERENCES orgs(id) ON DELETE CASCADE,
+  document_id TEXT NOT NULL REFERENCES documents(id) ON DELETE CASCADE,
+  page_from INTEGER NOT NULL DEFAULT 1,
+  page_to INTEGER NOT NULL DEFAULT 1,
+  chunk_index INTEGER NOT NULL DEFAULT 0,
+  text TEXT NOT NULL,
+  token_count INTEGER
+);
+
+CREATE TABLE IF NOT EXISTS opportunity_requirements (
+  id TEXT PRIMARY KEY,
+  org_id TEXT NOT NULL REFERENCES orgs(id) ON DELETE CASCADE,
+  opportunity_id TEXT NOT NULL REFERENCES opportunities(id) ON DELETE CASCADE,
+  category TEXT NOT NULL,
+  label TEXT NOT NULL,
+  detail TEXT,
+  is_knockout INTEGER NOT NULL DEFAULT 0,
+  citation_chunk_id TEXT,
+  citation_text TEXT,
+  confidence REAL,
+  source TEXT NOT NULL DEFAULT 'user'
+);
+
+CREATE TABLE IF NOT EXISTS opportunity_events (
+  id TEXT PRIMARY KEY,
+  org_id TEXT NOT NULL REFERENCES orgs(id) ON DELETE CASCADE,
+  opportunity_id TEXT NOT NULL REFERENCES opportunities(id) ON DELETE CASCADE,
+  event_type TEXT NOT NULL,
+  title TEXT NOT NULL,
+  body TEXT,
+  occurred_at TEXT NOT NULL,
+  source_url TEXT
+);
+
+CREATE TABLE IF NOT EXISTS jobs (
+  id TEXT PRIMARY KEY,
+  org_id TEXT NOT NULL REFERENCES orgs(id) ON DELETE CASCADE,
+  kind TEXT NOT NULL,
+  status TEXT NOT NULL DEFAULT 'queued',
+  input_ref TEXT,
+  output_ref TEXT,
+  error TEXT,
+  model TEXT,
+  prompt_version TEXT,
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  started_at TEXT,
+  finished_at TEXT
+);
 
 CREATE TABLE IF NOT EXISTS projects (
   id TEXT PRIMARY KEY,
@@ -185,8 +282,44 @@ CREATE TABLE IF NOT EXISTS subscriptions (
 );
 `;
 
+function addColumnIfMissing(
+  database: InstanceType<typeof Database>,
+  table: string,
+  column: string,
+  ddl: string,
+) {
+  const cols = database.prepare(`PRAGMA table_info(${table})`).all() as Array<{
+    name: string;
+  }>;
+  if (!cols.some((c) => c.name === column)) {
+    database.exec(`ALTER TABLE ${table} ADD COLUMN ${ddl}`);
+  }
+}
+
 const dbPath = resolveSqlitePath();
 const db = new Database(dbPath);
 db.exec(sql);
+
+// Upgrade Phase 1 opportunity rows for Phase 2 columns
+// SQLite ALTER ADD COLUMN cannot use non-constant defaults — keep DDL simple.
+const oppUpgrades: Array<[string, string]> = [
+  ["psc", "psc TEXT"],
+  ["notice_type", "notice_type TEXT"],
+  ["solicitation_number", "solicitation_number TEXT"],
+  ["source_url", "source_url TEXT"],
+  ["is_synthetic", "is_synthetic INTEGER DEFAULT 0"],
+  ["amendment_of_external_id", "amendment_of_external_id TEXT"],
+  ["dismissed_at", "dismissed_at TEXT"],
+  ["saved_at", "saved_at TEXT"],
+  ["updated_at", "updated_at TEXT"],
+];
+for (const [name, ddl] of oppUpgrades) {
+  addColumnIfMissing(db, "opportunities", name, ddl);
+}
+db.exec(`UPDATE opportunities SET is_synthetic = 0 WHERE is_synthetic IS NULL`);
+db.exec(
+  `UPDATE opportunities SET updated_at = COALESCE(updated_at, created_at, datetime('now')) WHERE updated_at IS NULL`,
+);
+
 db.close();
 console.log(`Migrated SQLite database at ${dbPath}`);

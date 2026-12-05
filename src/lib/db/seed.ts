@@ -7,11 +7,13 @@ import {
   applications,
   employees,
   opportunities,
+  opportunityEvents,
   opportunitySources,
   orgMembers,
   orgOffices,
   orgs,
   projects,
+  searchProfiles,
   subscriptions,
   users,
   auditLogs,
@@ -279,11 +281,12 @@ async function seed() {
 
     for (const o of oppDefs) {
       const oppId = nanoid();
+      const sourceId = o.sourceId ?? "sam_gov";
       db.insert(opportunities)
         .values({
           id: oppId,
           orgId,
-          sourceId: o.sourceId ?? "sam_gov",
+          sourceId,
           externalId: o.externalId,
           title: o.title,
           agency: o.agency,
@@ -291,14 +294,33 @@ async function seed() {
           postedAt: new Date(Date.now() - 5 * 24 * 60 * 60 * 1000).toISOString(),
           dueAt: o.dueAt,
           naics: JSON.stringify(["541310"]),
+          psc: JSON.stringify(["C211"]),
           setAside: o.setAside,
           estimatedValue: 2_500_000,
-          summary: o.summary,
+          summary: `[SYNTHETIC DEMO — not live SAM.gov] ${o.summary}`,
           stage: o.stage,
           ownerMemberId: memberId,
           fitScore: o.fitScore,
+          noticeType: sourceId === "manual" ? "Invited RFP" : "Solicitation",
+          solicitationNumber: o.externalId,
+          isSynthetic: true,
+          savedAt: new Date().toISOString(),
         })
         .run();
+
+      if (o.externalId === "DEMO-SAM-001") {
+        db.insert(opportunityEvents)
+          .values({
+            id: nanoid(),
+            orgId,
+            opportunityId: oppId,
+            eventType: "amendment",
+            title: "Synthetic amendment note",
+            body: "Demo amendment event for procedure-updates UI (not a live SAM notice).",
+            occurredAt: new Date().toISOString(),
+          })
+          .run();
+      }
 
       if (o.stage === "go") {
         db.insert(applications)
@@ -316,6 +338,23 @@ async function seed() {
       }
     }
 
+    db.insert(searchProfiles)
+      .values({
+        id: nanoid(),
+        orgId,
+        name: "A/E Colorado & Utah",
+        keywords: "architecture engineering SF 330 QBS",
+        disciplines: JSON.stringify(["architecture", "civil", "structural"]),
+        states: JSON.stringify(["CO", "UT"]),
+        naics: JSON.stringify(["541310", "541330"]),
+        psc: JSON.stringify(["C211"]),
+        setAside: null,
+        sources: JSON.stringify(["sam_gov", "manual"]),
+        isActive: true,
+        createdBy: demoUserId,
+      })
+      .run();
+
     db.insert(auditLogs)
       .values({
         id: nanoid(),
@@ -331,7 +370,83 @@ async function seed() {
     console.log("Seeded demo org Northridge Collaborative");
     console.log("  Login: demo@bidora.local / demo-password-123");
   } else {
-    console.log("Demo org already present — skipping seed");
+    // Phase 2 upgrades for existing demo org
+    const orgId = demoOrg.id;
+    const existingOpps = db
+      .select()
+      .from(opportunities)
+      .where(eq(opportunities.orgId, orgId))
+      .all();
+    for (const o of existingOpps) {
+      db.update(opportunities)
+        .set({
+          isSynthetic: true,
+          psc: o.psc || JSON.stringify(["C211"]),
+          solicitationNumber: o.solicitationNumber || o.externalId,
+          noticeType:
+            o.noticeType ||
+            (o.sourceId === "manual" ? "Invited RFP" : "Solicitation"),
+          summary: o.summary?.startsWith("[SYNTHETIC DEMO")
+            ? o.summary
+            : `[SYNTHETIC DEMO — not live SAM.gov] ${o.summary || ""}`.trim(),
+          savedAt: o.savedAt || new Date().toISOString(),
+        })
+        .where(eq(opportunities.id, o.id))
+        .run();
+    }
+
+    const profileCount = db
+      .select()
+      .from(searchProfiles)
+      .where(eq(searchProfiles.orgId, orgId))
+      .all();
+    if (profileCount.length === 0) {
+      const owner = db
+        .select()
+        .from(orgMembers)
+        .where(eq(orgMembers.orgId, orgId))
+        .all()[0];
+      db.insert(searchProfiles)
+        .values({
+          id: nanoid(),
+          orgId,
+          name: "A/E Colorado & Utah",
+          keywords: "architecture engineering SF 330 QBS",
+          disciplines: JSON.stringify(["architecture", "civil", "structural"]),
+          states: JSON.stringify(["CO", "UT"]),
+          naics: JSON.stringify(["541310", "541330"]),
+          psc: JSON.stringify(["C211"]),
+          sources: JSON.stringify(["sam_gov", "manual"]),
+          isActive: true,
+          createdBy: owner?.userId,
+        })
+        .run();
+    }
+
+    // Ensure at least one synthetic amendment event exists
+    const anyOpp = existingOpps[0];
+    if (anyOpp) {
+      const events = db
+        .select()
+        .from(opportunityEvents)
+        .where(eq(opportunityEvents.orgId, orgId))
+        .all();
+      if (events.length === 0) {
+        db.insert(opportunityEvents)
+          .values({
+            id: nanoid(),
+            orgId,
+            opportunityId: anyOpp.id,
+            eventType: "amendment",
+            title: "Synthetic amendment note",
+            body: "Demo amendment event for procedure-updates UI (not a live SAM notice).",
+            occurredAt: new Date().toISOString(),
+          })
+          .run();
+      }
+    }
+
+    console.log("Demo org already present — applied Phase 2 synthetic flags / profiles");
   }
 }
 

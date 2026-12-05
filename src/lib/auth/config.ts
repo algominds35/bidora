@@ -10,7 +10,6 @@ export function getAuthMode(): AuthMode {
 export function getAuthSecret(): string {
   const secret = process.env.AUTH_SECRET?.trim();
   if (!secret || secret.length < 32) {
-    // Dev fallback so local Phase 1 boots; rotate in real deploys.
     return "bidora-local-dev-secret-change-me-32c";
   }
   return secret;
@@ -31,11 +30,18 @@ export function samGovConfigured(): boolean {
   return Boolean(process.env.SAM_GOV_API_KEY?.trim());
 }
 
+export function aiConfigured(): boolean {
+  return Boolean(
+    process.env.OPENAI_API_KEY?.trim() || process.env.ANTHROPIC_API_KEY?.trim(),
+  );
+}
+
 export function integrationStatus() {
   return {
     authMode: getAuthMode(),
     supabase: supabaseConfigured(),
     stripe: stripeConfigured(),
     samGov: samGovConfigured(),
+    ai: aiConfigured(),
   };
 }

@@ -23,6 +23,8 @@ const protectedPrefixes = [
   "/onboarding",
 ];
 
+// matcher below covers nested opportunity routes
+
 export async function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
   const needsAuth = protectedPrefixes.some(

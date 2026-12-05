@@ -89,7 +89,8 @@ export function listOpportunities(orgId: string) {
     .select()
     .from(opportunities)
     .where(eq(opportunities.orgId, orgId))
-    .all();
+    .all()
+    .filter((o) => !o.dismissedAt);
 }
 
 export function listProjects(orgId: string) {

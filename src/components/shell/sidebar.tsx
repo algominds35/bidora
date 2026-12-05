@@ -7,6 +7,7 @@ import {
   ChevronRight,
   FileStack,
   FolderKanban,
+  Kanban,
   LayoutDashboard,
   Search,
   Settings,
@@ -20,6 +21,7 @@ import { Badge } from "@/components/ui/badge";
 const ICONS = {
   LayoutDashboard,
   Search,
+  Kanban,
   FolderKanban,
   Users,
   FileStack,
@@ -75,7 +77,13 @@ export function AppSidebar({
         {APP_NAV.map((item) => {
           const Icon = ICONS[item.icon];
           const active =
-            pathname === item.href || pathname.startsWith(`${item.href}/`);
+            item.href === "/opportunities"
+              ? pathname === "/opportunities" ||
+                (/^\/opportunities\/[^/]+$/.test(pathname) &&
+                  !pathname.startsWith("/opportunities/discover") &&
+                  !pathname.startsWith("/opportunities/profiles") &&
+                  !pathname.startsWith("/opportunities/new"))
+              : pathname === item.href || pathname.startsWith(`${item.href}/`);
           return (
             <Link
               key={item.href}

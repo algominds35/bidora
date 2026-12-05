@@ -116,6 +116,7 @@ export const opportunities = sqliteTable(
     postedAt: text("posted_at"),
     dueAt: text("due_at"),
     naics: text("naics"), // JSON array
+    psc: text("psc"), // JSON array
     setAside: text("set_aside"),
     estimatedValue: real("estimated_value"),
     rawMetadata: text("raw_metadata"),
@@ -123,6 +124,19 @@ export const opportunities = sqliteTable(
     stage: text("stage").notNull().default("new"),
     ownerMemberId: text("owner_member_id"),
     fitScore: real("fit_score"),
+    noticeType: text("notice_type"),
+    solicitationNumber: text("solicitation_number"),
+    sourceUrl: text("source_url"),
+    /** Labeled synthetic/demo rows — never from live SAM ingest */
+    isSynthetic: integer("is_synthetic", { mode: "boolean" })
+      .notNull()
+      .default(false),
+    amendmentOfExternalId: text("amendment_of_external_id"),
+    dismissedAt: text("dismissed_at"),
+    savedAt: text("saved_at"),
+    updatedAt: text("updated_at")
+      .notNull()
+      .default(sql`(datetime('now'))`),
     createdAt: text("created_at")
       .notNull()
       .default(sql`(datetime('now'))`),
@@ -136,6 +150,125 @@ export const opportunities = sqliteTable(
     index("opportunities_org_stage_due").on(t.orgId, t.stage, t.dueAt),
   ],
 );
+
+export const searchProfiles = sqliteTable("search_profiles", {
+  id: text("id").primaryKey(),
+  orgId: text("org_id")
+    .notNull()
+    .references(() => orgs.id, { onDelete: "cascade" }),
+  name: text("name").notNull(),
+  disciplines: text("disciplines"), // JSON array
+  keywords: text("keywords"),
+  states: text("states"), // JSON array
+  naics: text("naics"), // JSON array
+  psc: text("psc"), // JSON array
+  setAside: text("set_aside"),
+  valueMin: real("value_min"),
+  valueMax: real("value_max"),
+  sources: text("sources"), // JSON array of source ids
+  isActive: integer("is_active", { mode: "boolean" }).notNull().default(true),
+  createdBy: text("created_by"),
+  createdAt: text("created_at")
+    .notNull()
+    .default(sql`(datetime('now'))`),
+  updatedAt: text("updated_at")
+    .notNull()
+    .default(sql`(datetime('now'))`),
+});
+
+export const documents = sqliteTable(
+  "documents",
+  {
+    id: text("id").primaryKey(),
+    orgId: text("org_id")
+      .notNull()
+      .references(() => orgs.id, { onDelete: "cascade" }),
+    opportunityId: text("opportunity_id").references(() => opportunities.id, {
+      onDelete: "cascade",
+    }),
+    projectId: text("project_id"),
+    kind: text("kind").notNull().default("solicitation"),
+    filename: text("filename").notNull(),
+    contentType: text("content_type").notNull(),
+    storageKey: text("storage_key").notNull(),
+    byteSize: integer("byte_size").notNull().default(0),
+    sha256: text("sha256"),
+    pageCount: integer("page_count"),
+    parseStatus: text("parse_status").notNull().default("pending"),
+    createdBy: text("created_by"),
+    createdAt: text("created_at")
+      .notNull()
+      .default(sql`(datetime('now'))`),
+  },
+  (t) => [index("documents_org_opp").on(t.orgId, t.opportunityId)],
+);
+
+export const documentChunks = sqliteTable("document_chunks", {
+  id: text("id").primaryKey(),
+  orgId: text("org_id")
+    .notNull()
+    .references(() => orgs.id, { onDelete: "cascade" }),
+  documentId: text("document_id")
+    .notNull()
+    .references(() => documents.id, { onDelete: "cascade" }),
+  pageFrom: integer("page_from").notNull().default(1),
+  pageTo: integer("page_to").notNull().default(1),
+  chunkIndex: integer("chunk_index").notNull().default(0),
+  text: text("text").notNull(),
+  tokenCount: integer("token_count"),
+});
+
+export const opportunityRequirements = sqliteTable("opportunity_requirements", {
+  id: text("id").primaryKey(),
+  orgId: text("org_id")
+    .notNull()
+    .references(() => orgs.id, { onDelete: "cascade" }),
+  opportunityId: text("opportunity_id")
+    .notNull()
+    .references(() => opportunities.id, { onDelete: "cascade" }),
+  category: text("category").notNull(),
+  label: text("label").notNull(),
+  detail: text("detail"),
+  isKnockout: integer("is_knockout", { mode: "boolean" }).notNull().default(false),
+  citationChunkId: text("citation_chunk_id"),
+  citationText: text("citation_text"),
+  confidence: real("confidence"),
+  source: text("source").notNull().default("user"), // user | ai | heuristic
+});
+
+export const opportunityEvents = sqliteTable("opportunity_events", {
+  id: text("id").primaryKey(),
+  orgId: text("org_id")
+    .notNull()
+    .references(() => orgs.id, { onDelete: "cascade" }),
+  opportunityId: text("opportunity_id")
+    .notNull()
+    .references(() => opportunities.id, { onDelete: "cascade" }),
+  eventType: text("event_type").notNull(),
+  title: text("title").notNull(),
+  body: text("body"),
+  occurredAt: text("occurred_at").notNull(),
+  sourceUrl: text("source_url"),
+});
+
+export const jobs = sqliteTable("jobs", {
+  id: text("id").primaryKey(),
+  orgId: text("org_id")
+    .notNull()
+    .references(() => orgs.id, { onDelete: "cascade" }),
+  kind: text("kind").notNull(), // ingest_parse | extract_requirements | sam_sync
+  status: text("status").notNull().default("queued"), // queued | running | succeeded | failed
+  inputRef: text("input_ref"),
+  outputRef: text("output_ref"),
+  error: text("error"),
+  model: text("model"),
+  promptVersion: text("prompt_version"),
+  createdAt: text("created_at")
+    .notNull()
+    .default(sql`(datetime('now'))`),
+  startedAt: text("started_at"),
+  finishedAt: text("finished_at"),
+});
 
 export const projects = sqliteTable(
   "projects",
