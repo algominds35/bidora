@@ -50,7 +50,7 @@ export default async function FirmSettingsPage() {
   return (
     <div className="space-y-6 animate-fade-up">
       <div>
-        <h1 className="font-[family-name:var(--font-display)] text-3xl text-[var(--forest)]">
+        <h1 className="text-3xl text-[var(--forest)]">
           Firm profile
         </h1>
         <p className="mt-1 text-sm text-[var(--charcoal)]/65">

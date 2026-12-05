@@ -2,10 +2,10 @@ export const BRAND = {
   name: "Bidora",
   tagline: "Win more. Bid smarter.",
   colors: {
-    forest: "#102F29",
-    mint: "#9CE6B8",
-    cloud: "#F5F7F6",
-    charcoal: "#182220",
+    forest: "#12382D",
+    mint: "#D7EBE3",
+    cloud: "#FAFAFA",
+    charcoal: "#18181B",
   },
 } as const;
 

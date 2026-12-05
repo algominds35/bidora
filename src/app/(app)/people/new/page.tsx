@@ -7,7 +7,7 @@ export default function NewPersonPage() {
   return (
     <div className="mx-auto max-w-2xl space-y-6 animate-fade-up">
       <div className="flex items-center justify-between">
-        <h1 className="font-[family-name:var(--font-display)] text-3xl text-[var(--forest)]">
+        <h1 className="text-3xl text-[var(--forest)]">
           New person
         </h1>
         <Link href="/people">

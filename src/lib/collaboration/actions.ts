@@ -292,4 +292,15 @@ export async function moveOpportunityStageForm(formData: FormData): Promise<void
   await moveOpportunityStage({}, formData);
 }
 
+/** Client-friendly stage move for drag-and-drop */
+export async function moveOpportunityStageById(
+  opportunityId: string,
+  stage: string,
+): Promise<ActionState> {
+  const fd = new FormData();
+  fd.set("opportunityId", opportunityId);
+  fd.set("stage", stage);
+  return moveOpportunityStage({}, fd);
+}
+
 void users;

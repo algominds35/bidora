@@ -7,22 +7,24 @@ export function EmptyState({
   className,
 }: {
   title: string;
-  description: string;
+  description?: string;
   action?: React.ReactNode;
   className?: string;
 }) {
   return (
     <div
       className={cn(
-        "flex flex-col items-start gap-3 rounded-xl border border-dashed border-[var(--forest)]/20 bg-white/50 px-6 py-10",
+        "flex flex-col items-center justify-center rounded-lg border border-dashed border-[var(--border)] bg-[var(--surface)] px-6 py-14 text-center",
         className,
       )}
     >
-      <h3 className="font-[family-name:var(--font-display)] text-lg text-[var(--charcoal)]">
-        {title}
-      </h3>
-      <p className="max-w-md text-sm text-[var(--charcoal)]/65">{description}</p>
-      {action}
+      <h3 className="text-sm font-semibold text-[var(--charcoal)]">{title}</h3>
+      {description ? (
+        <p className="mt-1.5 max-w-sm text-[13px] text-[var(--muted)]">
+          {description}
+        </p>
+      ) : null}
+      {action ? <div className="mt-4">{action}</div> : null}
     </div>
   );
 }

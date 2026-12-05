@@ -1,15 +1,19 @@
 @import "tailwindcss";
 
 :root {
-  --forest: #102f29;
-  --mint: #9ce6b8;
-  --cloud: #f5f7f6;
-  --charcoal: #182220;
+  /* Brand + enterprise SaaS tokens (Attio/Linear-like) */
+  --forest: #12382d;
+  --mint: #d7ebe3;
+  --cloud: #fafafa;
+  --charcoal: #18181b;
+  --muted: #71717a;
+  --border: #e4e4e7;
+  --surface: #ffffff;
+  --accent: #12382d;
 
   --background: var(--cloud);
   --foreground: var(--charcoal);
-
-  --radius: 0.625rem;
+  --radius: 0.5rem; /* 8px */
 }
 
 @theme inline {
@@ -19,8 +23,11 @@
   --color-mint: var(--mint);
   --color-cloud: var(--cloud);
   --color-charcoal: var(--charcoal);
+  --color-muted: var(--muted);
+  --color-border: var(--border);
+  --color-surface: var(--surface);
   --font-sans: var(--font-sans);
-  --font-display: var(--font-display);
+  --font-display: var(--font-sans);
 }
 
 * {
@@ -33,18 +40,16 @@ body {
 }
 
 body {
-  background:
-    radial-gradient(1200px 600px at 10% -10%, rgba(156, 230, 184, 0.35), transparent 55%),
-    radial-gradient(900px 500px at 100% 0%, rgba(16, 47, 41, 0.12), transparent 50%),
-    linear-gradient(180deg, #eef3f1 0%, var(--cloud) 40%, #e8efec 100%);
+  background: var(--cloud);
   color: var(--charcoal);
   font-family: var(--font-sans), ui-sans-serif, system-ui, sans-serif;
+  font-size: 14px;
+  line-height: 1.45;
+  -webkit-font-smoothing: antialiased;
 }
 
-/* Accessibility: stronger muted text than /55 for WCAG-ish contrast on cloud bg */
-.text-muted,
-\[\&_\.text-muted\] {
-  color: color-mix(in srgb, var(--charcoal) 72%, transparent);
+.text-muted {
+  color: var(--muted);
 }
 
 :focus-visible {
@@ -59,7 +64,7 @@ body {
   z-index: 100;
   padding: 0.5rem 1rem;
   background: var(--forest);
-  color: var(--cloud);
+  color: #fff;
 }
 
 .skip-link:focus {
@@ -68,39 +73,42 @@ body {
 }
 
 ::selection {
-  background: color-mix(in srgb, var(--mint) 55%, white);
-  color: var(--forest);
+  background: color-mix(in srgb, var(--forest) 18%, white);
+  color: var(--charcoal);
 }
 
-@keyframes fade-up {
+/* Compact enterprise surfaces */
+.surface {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+
+.page-title {
+  font-size: 1.125rem;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  color: var(--charcoal);
+}
+
+.section-label {
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+@keyframes fade-in {
   from {
     opacity: 0;
-    transform: translateY(10px);
   }
   to {
     opacity: 1;
-    transform: translateY(0);
   }
 }
 
-@keyframes soft-pulse {
-  0%,
-  100% {
-    opacity: 0.55;
-  }
-  50% {
-    opacity: 1;
-  }
-}
-
-.animate-fade-up {
-  animation: fade-up 0.55s ease-out both;
-}
-
+.animate-fade-up,
 .animate-fade-up-delay {
-  animation: fade-up 0.65s ease-out 0.12s both;
-}
-
-.animate-soft-pulse {
-  animation: soft-pulse 2.8s ease-in-out infinite;
+  animation: fade-in 0.2s ease-out both;
 }

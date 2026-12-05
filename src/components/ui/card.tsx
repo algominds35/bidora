@@ -1,6 +1,5 @@
 import { cn } from "@/lib/utils";
 
-/** Interaction/content container — used only where structure aids understanding */
 export function Card({
   className,
   ...props
@@ -8,7 +7,7 @@ export function Card({
   return (
     <div
       className={cn(
-        "rounded-xl border border-[var(--forest)]/10 bg-white/80 shadow-sm",
+        "rounded-lg border border-[var(--border)] bg-[var(--surface)]",
         className,
       )}
       {...props}
@@ -20,7 +19,7 @@ export function CardHeader({
   className,
   ...props
 }: React.HTMLAttributes<HTMLDivElement>) {
-  return <div className={cn("flex flex-col gap-1 p-5 pb-2", className)} {...props} />;
+  return <div className={cn("px-4 py-3", className)} {...props} />;
 }
 
 export function CardTitle({
@@ -29,7 +28,7 @@ export function CardTitle({
 }: React.HTMLAttributes<HTMLHeadingElement>) {
   return (
     <h3
-      className={cn("text-base font-semibold text-[var(--charcoal)]", className)}
+      className={cn("text-sm font-semibold text-[var(--charcoal)]", className)}
       {...props}
     />
   );
@@ -40,7 +39,7 @@ export function CardDescription({
   ...props
 }: React.HTMLAttributes<HTMLParagraphElement>) {
   return (
-    <p className={cn("text-sm text-[var(--charcoal)]/60", className)} {...props} />
+    <p className={cn("text-[13px] text-[var(--muted)]", className)} {...props} />
   );
 }
 
@@ -48,5 +47,5 @@ export function CardContent({
   className,
   ...props
 }: React.HTMLAttributes<HTMLDivElement>) {
-  return <div className={cn("p-5 pt-2", className)} {...props} />;
+  return <div className={cn("px-4 pb-4", className)} {...props} />;
 }

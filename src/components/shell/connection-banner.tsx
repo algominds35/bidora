@@ -13,11 +13,10 @@ export function ConnectionBanner() {
   return (
     <div
       role="status"
-      className="border-b border-[var(--forest)]/8 bg-[var(--forest)]/[0.03] px-5 py-2 text-xs text-[var(--charcoal)]/70"
+      className="border-b border-[var(--border)] bg-[var(--cloud)] px-4 py-1.5 text-[12px] text-[var(--muted)]"
     >
-      <strong className="font-semibold text-[var(--forest)]">Setup:</strong>{" "}
-      {missing.join(" · ")} not configured yet. Local Dev Auth + SQLite are
-      active — fine for demos.
+      <span className="font-medium text-[var(--charcoal)]">Setup:</span>{" "}
+      {missing.join(" · ")} not configured. Local Dev Auth + SQLite active.
     </div>
   );
 }

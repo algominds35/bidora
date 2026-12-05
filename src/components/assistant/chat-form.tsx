@@ -115,7 +115,7 @@ export function AssistantChat({
       </div>
 
       <aside className="space-y-3 rounded-xl border border-dashed border-[var(--forest)]/20 bg-[var(--cloud)] p-4 text-sm text-[var(--charcoal)]/70">
-        <h2 className="font-[family-name:var(--font-display)] text-lg text-[var(--forest)]">
+        <h2 className="text-lg text-[var(--forest)]">
           Guardrails
         </h2>
         <ul className="list-disc space-y-2 pl-5">

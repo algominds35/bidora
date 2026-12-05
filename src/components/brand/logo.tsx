@@ -24,7 +24,7 @@ export function BidoraLogo({
     <Link href={href} className={cn("group inline-flex flex-col", className)}>
       <span
         className={cn(
-          "font-[family-name:var(--font-display)] font-semibold tracking-tight text-[var(--forest)]",
+          "font-semibold tracking-tight text-[var(--forest)]",
           sizes[size],
         )}
       >

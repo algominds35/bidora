@@ -81,7 +81,7 @@ export function RoiCalculator() {
           </div>
           <div className="flex justify-between gap-4 border-t border-[var(--forest)]/10 pt-3 text-base">
             <dt className="text-[var(--forest)]">Net (your math)</dt>
-            <dd className="font-[family-name:var(--font-display)] text-[var(--forest)]">
+            <dd className="text-[var(--forest)]">
               ${Math.round(net).toLocaleString("en-US")}
             </dd>
           </div>
