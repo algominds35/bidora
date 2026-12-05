@@ -19,6 +19,8 @@ import { OpportunityActions } from "@/components/opportunities/opportunity-actio
 import { DocumentUploadForm } from "@/components/opportunities/document-upload-form";
 import { MatchPanel } from "@/components/library/match-panel";
 import { EligibilityPanel } from "@/components/library/eligibility-panel";
+import { createApplicationFromOpportunity } from "@/lib/applications/actions";
+import { Button } from "@/components/ui/button";
 
 async function DetailBody({
   id,
@@ -153,8 +155,13 @@ async function DetailBody({
             <CardHeader>
               <CardTitle>Summary</CardTitle>
             </CardHeader>
-            <CardContent className="text-sm text-[var(--charcoal)]/75 whitespace-pre-wrap">
-              {opp.summary || "No summary yet."}
+            <CardContent className="space-y-4 text-sm text-[var(--charcoal)]/75">
+              <p className="whitespace-pre-wrap">
+                {opp.summary || "No summary yet."}
+              </p>
+              <form action={createApplicationFromOpportunity.bind(null, opp.id)}>
+                <Button type="submit">Open SF 330 application</Button>
+              </form>
             </CardContent>
           </Card>
         </div>

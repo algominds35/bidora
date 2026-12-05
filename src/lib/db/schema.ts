@@ -449,11 +449,115 @@ export const applications = sqliteTable("applications", {
     .references(() => orgs.id, { onDelete: "cascade" }),
   opportunityId: text("opportunity_id").references(() => opportunities.id),
   title: text("title").notNull(),
-  status: text("status").notNull().default("draft"),
+  status: text("status").notNull().default("draft"), // draft | in_review | approved | final | submitted
   formType: text("form_type").notNull().default("sf330"),
   dueAt: text("due_at"),
   createdBy: text("created_by").notNull(),
+  approvedBy: text("approved_by"),
+  approvedAt: text("approved_at"),
   submittedAt: text("submitted_at"),
+  checklist: text("checklist"), // JSON checklist items
+  updatedAt: text("updated_at")
+    .notNull()
+    .default(sql`(datetime('now'))`),
+  createdAt: text("created_at")
+    .notNull()
+    .default(sql`(datetime('now'))`),
+});
+
+export const applicationVersions = sqliteTable("application_versions", {
+  id: text("id").primaryKey(),
+  applicationId: text("application_id")
+    .notNull()
+    .references(() => applications.id, { onDelete: "cascade" }),
+  version: integer("version").notNull(),
+  payload: text("payload").notNull(), // JSON structured SF 330
+  exportStorageKey: text("export_storage_key"),
+  createdBy: text("created_by").notNull(),
+  note: text("note"),
+  createdAt: text("created_at")
+    .notNull()
+    .default(sql`(datetime('now'))`),
+});
+
+export const applicationSections = sqliteTable("application_sections", {
+  id: text("id").primaryKey(),
+  applicationId: text("application_id")
+    .notNull()
+    .references(() => applications.id, { onDelete: "cascade" }),
+  sectionKey: text("section_key").notNull(), // sf330_a … sf330_h, part2, cover
+  title: text("title").notNull(),
+  content: text("content").notNull(), // JSON or text
+  source: text("source").notNull().default("user"), // user | verified_profile | library | system
+  verificationStatus: text("verification_status").notNull().default("unverified"), // verified | unverified | missing
+  sortOrder: integer("sort_order").notNull().default(0),
+  updatedAt: text("updated_at")
+    .notNull()
+    .default(sql`(datetime('now'))`),
+});
+
+export const applicationProjects = sqliteTable(
+  "application_projects",
+  {
+    applicationId: text("application_id")
+      .notNull()
+      .references(() => applications.id, { onDelete: "cascade" }),
+    projectId: text("project_id")
+      .notNull()
+      .references(() => projects.id, { onDelete: "cascade" }),
+    sortOrder: integer("sort_order").notNull().default(0),
+    narrativeOverride: text("narrative_override"),
+  },
+  (t) => [
+    uniqueIndex("application_projects_pk").on(t.applicationId, t.projectId),
+  ],
+);
+
+export const applicationEmployees = sqliteTable(
+  "application_employees",
+  {
+    applicationId: text("application_id")
+      .notNull()
+      .references(() => applications.id, { onDelete: "cascade" }),
+    employeeId: text("employee_id")
+      .notNull()
+      .references(() => employees.id, { onDelete: "cascade" }),
+    sortOrder: integer("sort_order").notNull().default(0),
+    roleOverride: text("role_override"),
+  },
+  (t) => [
+    uniqueIndex("application_employees_pk").on(t.applicationId, t.employeeId),
+  ],
+);
+
+export const applicationChecks = sqliteTable("application_checks", {
+  id: text("id").primaryKey(),
+  applicationId: text("application_id")
+    .notNull()
+    .references(() => applications.id, { onDelete: "cascade" }),
+  checkKey: text("check_key").notNull(),
+  severity: text("severity").notNull(), // info | warn | block
+  status: text("status").notNull(), // pass | fail | unknown | judgment
+  issueKind: text("issue_kind").notNull().default("deterministic"), // deterministic | judgment
+  message: text("message").notNull(),
+  requirementId: text("requirement_id"),
+  sectionKey: text("section_key"),
+  citation: text("citation"), // JSON
+});
+
+export const applicationPartners = sqliteTable("application_partners", {
+  id: text("id").primaryKey(),
+  applicationId: text("application_id")
+    .notNull()
+    .references(() => applications.id, { onDelete: "cascade" }),
+  orgId: text("org_id")
+    .notNull()
+    .references(() => orgs.id, { onDelete: "cascade" }),
+  partnerName: text("partner_name").notNull(),
+  role: text("role").notNull().default("subconsultant"), // subconsultant | JV | prime_partner
+  disciplines: text("disciplines"),
+  contactName: text("contact_name"),
+  notes: text("notes"),
   createdAt: text("created_at")
     .notNull()
     .default(sql`(datetime('now'))`),

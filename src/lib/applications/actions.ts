@@ -1,0 +1,684 @@
+"use server";
+
+import { and, eq } from "drizzle-orm";
+import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
+import { nanoid } from "nanoid";
+import { authorize } from "@/lib/auth/rbac";
+import { getSession } from "@/lib/auth/session";
+import { persistComplianceChecks } from "@/lib/applications/compliance";
+import {
+  exportApplicationPackageZip,
+  exportApplicationPdf,
+} from "@/lib/applications/export";
+import { populateApplicationFromLibrary } from "@/lib/applications/populate";
+import { DEFAULT_CHECKLIST, type ChecklistItem } from "@/lib/applications/sf330";
+import { db } from "@/lib/db";
+import {
+  applicationEmployees,
+  applicationPartners,
+  applicationProjects,
+  applicationSections,
+  applications,
+  auditLogs,
+  employees,
+  opportunities,
+  projects,
+} from "@/lib/db/schema";
+
+export type ActionState = { error?: string; ok?: boolean; message?: string };
+
+async function requireSession() {
+  const session = await getSession();
+  if (!session?.orgId) throw new Error("UNAUTHORIZED");
+  return session;
+}
+
+function parseJson<T>(raw: string | null | undefined, fallback: T): T {
+  if (!raw) return fallback;
+  try {
+    return JSON.parse(raw) as T;
+  } catch {
+    return fallback;
+  }
+}
+
+function markChecklist(
+  checklist: ChecklistItem[],
+  key: string,
+  done: boolean,
+): ChecklistItem[] {
+  const base =
+    checklist.length > 0
+      ? checklist
+      : DEFAULT_CHECKLIST.map((c) => ({ ...c }));
+  return base.map((item) => (item.key === key ? { ...item, done } : item));
+}
+
+export async function createApplicationFromOpportunity(
+  opportunityId: string,
+): Promise<void> {
+  const session = await requireSession();
+  authorize(session, "content.edit");
+
+  const opp = db
+    .select()
+    .from(opportunities)
+    .where(
+      and(
+        eq(opportunities.id, opportunityId),
+        eq(opportunities.orgId, session.orgId!),
+      ),
+    )
+    .get();
+  if (!opp) throw new Error("Opportunity not found");
+
+  const existing = db
+    .select()
+    .from(applications)
+    .where(
+      and(
+        eq(applications.orgId, session.orgId!),
+        eq(applications.opportunityId, opportunityId),
+      ),
+    )
+    .get();
+  if (existing) {
+    redirect(`/packages/${existing.id}`);
+  }
+
+  const id = nanoid();
+  db.insert(applications)
+    .values({
+      id,
+      orgId: session.orgId!,
+      opportunityId,
+      title: `SF 330 — ${opp.title.slice(0, 60)}`,
+      status: "draft",
+      formType: "sf330",
+      dueAt: opp.dueAt,
+      createdBy: session.userId,
+      checklist: JSON.stringify(DEFAULT_CHECKLIST),
+    })
+    .run();
+
+  // Auto-select top verified projects/employees by completeness / review
+  const verifiedProjects = db
+    .select()
+    .from(projects)
+    .where(
+      and(eq(projects.orgId, session.orgId!), eq(projects.reviewStatus, "verified")),
+    )
+    .all()
+    .filter((p) => !p.archivedAt)
+    .sort((a, b) => (b.completenessScore || 0) - (a.completenessScore || 0))
+    .slice(0, 5);
+
+  const verifiedEmployees = db
+    .select()
+    .from(employees)
+    .where(
+      and(
+        eq(employees.orgId, session.orgId!),
+        eq(employees.reviewStatus, "verified"),
+        eq(employees.isActive, true),
+      ),
+    )
+    .all()
+    .filter((e) => !e.archivedAt)
+    .slice(0, 5);
+
+  populateApplicationFromLibrary({
+    applicationId: id,
+    orgId: session.orgId!,
+    projectIds: verifiedProjects.map((p) => p.id),
+    employeeIds: verifiedEmployees.map((e) => e.id),
+  });
+  persistComplianceChecks(id, session.orgId!);
+
+  db.insert(auditLogs)
+    .values({
+      id: nanoid(),
+      orgId: session.orgId!,
+      actorUserId: session.userId,
+      action: "application.created",
+      entityType: "application",
+      entityId: id,
+      meta: JSON.stringify({ opportunityId }),
+    })
+    .run();
+
+  revalidatePath("/packages");
+  redirect(`/packages/${id}`);
+}
+
+export async function ensureDemoApplication(): Promise<string> {
+  const session = await requireSession();
+  authorize(session, "content.edit");
+
+  const goOpp = db
+    .select()
+    .from(opportunities)
+    .where(
+      and(
+        eq(opportunities.orgId, session.orgId!),
+        eq(opportunities.stage, "go"),
+      ),
+    )
+    .get();
+
+  if (!goOpp) {
+    throw new Error("No Go opportunity found for demo path");
+  }
+
+  let app = db
+    .select()
+    .from(applications)
+    .where(
+      and(
+        eq(applications.orgId, session.orgId!),
+        eq(applications.opportunityId, goOpp.id),
+      ),
+    )
+    .get();
+
+  if (!app) {
+    const id = nanoid();
+    db.insert(applications)
+      .values({
+        id,
+        orgId: session.orgId!,
+        opportunityId: goOpp.id,
+        title: `SF 330 — ${goOpp.title.slice(0, 60)}`,
+        status: "draft",
+        formType: "sf330",
+        dueAt: goOpp.dueAt,
+        createdBy: session.userId,
+        checklist: JSON.stringify(DEFAULT_CHECKLIST),
+      })
+      .run();
+    app = db.select().from(applications).where(eq(applications.id, id)).get()!;
+  }
+
+  const verifiedProjects = db
+    .select()
+    .from(projects)
+    .where(
+      and(eq(projects.orgId, session.orgId!), eq(projects.reviewStatus, "verified")),
+    )
+    .all()
+    .filter((p) => !p.archivedAt)
+    .sort((a, b) => (b.completenessScore || 0) - (a.completenessScore || 0))
+    .slice(0, 4);
+
+  const verifiedEmployees = db
+    .select()
+    .from(employees)
+    .where(
+      and(
+        eq(employees.orgId, session.orgId!),
+        eq(employees.reviewStatus, "verified"),
+        eq(employees.isActive, true),
+      ),
+    )
+    .all()
+    .filter((e) => !e.archivedAt)
+    .slice(0, 4);
+
+  populateApplicationFromLibrary({
+    applicationId: app.id,
+    orgId: session.orgId!,
+    projectIds: verifiedProjects.map((p) => p.id),
+    employeeIds: verifiedEmployees.map((e) => e.id),
+  });
+  persistComplianceChecks(app.id, session.orgId!);
+  return app.id;
+}
+
+export async function startDemoApplicationPath(): Promise<void> {
+  const id = await ensureDemoApplication();
+  redirect(`/packages/${id}?demo=1&step=prepare`);
+}
+
+export async function saveApplicationSelections(
+  _prev: ActionState,
+  formData: FormData,
+): Promise<ActionState> {
+  const session = await requireSession();
+  authorize(session, "content.edit");
+  const applicationId = String(formData.get("applicationId") || "");
+  const app = db
+    .select()
+    .from(applications)
+    .where(
+      and(
+        eq(applications.id, applicationId),
+        eq(applications.orgId, session.orgId!),
+      ),
+    )
+    .get();
+  if (!app) return { error: "Application not found." };
+  if (app.status === "final" || app.status === "submitted") {
+    return { error: "Finalized applications are locked. Create a new version via export after unlocking is not supported — clone later." };
+  }
+
+  const projectIds = formData.getAll("projectIds").map(String);
+  const employeeIds = formData.getAll("employeeIds").map(String);
+
+  populateApplicationFromLibrary({
+    applicationId,
+    orgId: session.orgId!,
+    projectIds,
+    employeeIds,
+  });
+  persistComplianceChecks(applicationId, session.orgId!);
+
+  db.insert(auditLogs)
+    .values({
+      id: nanoid(),
+      orgId: session.orgId!,
+      actorUserId: session.userId,
+      action: "application.selections_saved",
+      entityType: "application",
+      entityId: applicationId,
+      meta: JSON.stringify({
+        projectCount: projectIds.length,
+        employeeCount: employeeIds.length,
+      }),
+    })
+    .run();
+
+  revalidatePath(`/packages/${applicationId}`);
+  return { ok: true, message: "Selections saved and sections re-populated from verified library." };
+}
+
+export async function updateSectionNarrative(
+  _prev: ActionState,
+  formData: FormData,
+): Promise<ActionState> {
+  const session = await requireSession();
+  authorize(session, "content.edit");
+  const applicationId = String(formData.get("applicationId") || "");
+  const sectionKey = String(formData.get("sectionKey") || "");
+  const narrative = String(formData.get("narrative") || "");
+
+  const section = db
+    .select()
+    .from(applicationSections)
+    .where(
+      and(
+        eq(applicationSections.applicationId, applicationId),
+        eq(applicationSections.sectionKey, sectionKey),
+      ),
+    )
+    .get();
+  if (!section) return { error: "Section not found." };
+
+  const app = db
+    .select()
+    .from(applications)
+    .where(
+      and(
+        eq(applications.id, applicationId),
+        eq(applications.orgId, session.orgId!),
+      ),
+    )
+    .get();
+  if (!app) return { error: "Application not found." };
+
+  const content = parseJson<Record<string, unknown>>(section.content, {});
+  content.narrative = narrative;
+
+  db.update(applicationSections)
+    .set({
+      content: JSON.stringify(content),
+      source: "user",
+      verificationStatus: narrative.trim() ? "unverified" : "missing",
+      updatedAt: new Date().toISOString(),
+    })
+    .where(eq(applicationSections.id, section.id))
+    .run();
+
+  db.update(applications)
+    .set({
+      checklist: JSON.stringify(
+        markChecklist(
+          parseJson(app.checklist, DEFAULT_CHECKLIST),
+          "review_part1",
+          true,
+        ),
+      ),
+      updatedAt: new Date().toISOString(),
+    })
+    .where(eq(applications.id, applicationId))
+    .run();
+
+  revalidatePath(`/packages/${applicationId}`);
+  return { ok: true, message: "Section updated." };
+}
+
+export async function refreshCompliance(
+  _prev: ActionState,
+  formData: FormData,
+): Promise<ActionState> {
+  const session = await requireSession();
+  authorize(session, "content.edit");
+  const applicationId = String(formData.get("applicationId") || "");
+  const app = db
+    .select()
+    .from(applications)
+    .where(
+      and(
+        eq(applications.id, applicationId),
+        eq(applications.orgId, session.orgId!),
+      ),
+    )
+    .get();
+  if (!app) return { error: "Application not found." };
+
+  const issues = persistComplianceChecks(applicationId, session.orgId!);
+  const blocking = issues.filter(
+    (i) => i.severity === "block" && i.status === "fail",
+  );
+  const checklist = markChecklist(
+    parseJson(app.checklist, DEFAULT_CHECKLIST),
+    "compliance_pass",
+    blocking.length === 0,
+  );
+  // Also mark review flags when sections exist
+  const withReviews = markChecklist(
+    markChecklist(checklist, "review_part1", true),
+    "review_part2",
+    true,
+  );
+
+  db.update(applications)
+    .set({
+      checklist: JSON.stringify(withReviews),
+      status: app.status === "draft" ? "in_review" : app.status,
+      updatedAt: new Date().toISOString(),
+    })
+    .where(eq(applications.id, applicationId))
+    .run();
+
+  revalidatePath(`/packages/${applicationId}`);
+  return {
+    ok: true,
+    message: `Compliance refreshed — ${blocking.length} blocking issue(s).`,
+  };
+}
+
+export async function approveApplication(
+  _prev: ActionState,
+  formData: FormData,
+): Promise<ActionState> {
+  const session = await requireSession();
+  authorize(session, "content.edit");
+  const applicationId = String(formData.get("applicationId") || "");
+  const confirm = String(formData.get("confirmApproval") || "");
+  if (confirm !== "APPROVE") {
+    return {
+      error:
+        "Type APPROVE to confirm. Human approval is mandatory before finalize.",
+    };
+  }
+
+  const app = db
+    .select()
+    .from(applications)
+    .where(
+      and(
+        eq(applications.id, applicationId),
+        eq(applications.orgId, session.orgId!),
+      ),
+    )
+    .get();
+  if (!app) return { error: "Application not found." };
+
+  const issues = persistComplianceChecks(applicationId, session.orgId!);
+  const blocking = issues.filter(
+    (i) =>
+      i.severity === "block" &&
+      i.status === "fail" &&
+      i.checkKey !== "human_approval",
+  );
+  if (blocking.length > 0) {
+    return {
+      error: `Cannot approve with ${blocking.length} blocking issue(s). Resolve compliance first.`,
+    };
+  }
+
+  const checklist = markChecklist(
+    markChecklist(
+      parseJson(app.checklist, DEFAULT_CHECKLIST),
+      "human_approve",
+      true,
+    ),
+    "compliance_pass",
+    true,
+  );
+
+  db.update(applications)
+    .set({
+      status: "approved",
+      approvedBy: session.userId,
+      approvedAt: new Date().toISOString(),
+      checklist: JSON.stringify(checklist),
+      updatedAt: new Date().toISOString(),
+    })
+    .where(eq(applications.id, applicationId))
+    .run();
+
+  // Re-run checks so human_approval passes
+  persistComplianceChecks(applicationId, session.orgId!);
+
+  db.insert(auditLogs)
+    .values({
+      id: nanoid(),
+      orgId: session.orgId!,
+      actorUserId: session.userId,
+      action: "application.approved",
+      entityType: "application",
+      entityId: applicationId,
+      meta: JSON.stringify({ note: "Explicit human approval" }),
+    })
+    .run();
+
+  revalidatePath(`/packages/${applicationId}`);
+  return { ok: true, message: "Application approved. You may finalize and export." };
+}
+
+export async function finalizeApplication(
+  _prev: ActionState,
+  formData: FormData,
+): Promise<ActionState> {
+  const session = await requireSession();
+  authorize(session, "content.edit");
+  const applicationId = String(formData.get("applicationId") || "");
+  const app = db
+    .select()
+    .from(applications)
+    .where(
+      and(
+        eq(applications.id, applicationId),
+        eq(applications.orgId, session.orgId!),
+      ),
+    )
+    .get();
+  if (!app) return { error: "Application not found." };
+  if (!app.approvedAt) {
+    return { error: "Human approval required before finalize." };
+  }
+
+  await exportApplicationPdf({
+    applicationId,
+    orgId: session.orgId!,
+    userId: session.userId,
+    note: "Finalize export",
+  });
+
+  db.update(applications)
+    .set({
+      status: "final",
+      updatedAt: new Date().toISOString(),
+    })
+    .where(eq(applications.id, applicationId))
+    .run();
+
+  db.insert(auditLogs)
+    .values({
+      id: nanoid(),
+      orgId: session.orgId!,
+      actorUserId: session.userId,
+      action: "application.finalized",
+      entityType: "application",
+      entityId: applicationId,
+    })
+    .run();
+
+  revalidatePath(`/packages/${applicationId}`);
+  return { ok: true, message: "Finalized with versioned PDF. Signature still blank for human wet/digital sign." };
+}
+
+export async function exportPdfAction(
+  _prev: ActionState,
+  formData: FormData,
+): Promise<ActionState> {
+  const session = await requireSession();
+  authorize(session, "content.edit");
+  const applicationId = String(formData.get("applicationId") || "");
+  const result = await exportApplicationPdf({
+    applicationId,
+    orgId: session.orgId!,
+    userId: session.userId,
+  });
+  const app = db
+    .select()
+    .from(applications)
+    .where(eq(applications.id, applicationId))
+    .get();
+  if (app) {
+    db.update(applications)
+      .set({
+        checklist: JSON.stringify(
+          markChecklist(
+            parseJson(app.checklist, DEFAULT_CHECKLIST),
+            "export_package",
+            true,
+          ),
+        ),
+        updatedAt: new Date().toISOString(),
+      })
+      .where(eq(applications.id, applicationId))
+      .run();
+  }
+  revalidatePath(`/packages/${applicationId}`);
+  redirect(`/api/exports/${result.versionId}`);
+}
+
+export async function exportZipAction(
+  _prev: ActionState,
+  formData: FormData,
+): Promise<ActionState> {
+  const session = await requireSession();
+  authorize(session, "content.edit");
+  const applicationId = String(formData.get("applicationId") || "");
+  const result = await exportApplicationPackageZip({
+    applicationId,
+    orgId: session.orgId!,
+    userId: session.userId,
+  });
+  const app = db
+    .select()
+    .from(applications)
+    .where(eq(applications.id, applicationId))
+    .get();
+  if (app) {
+    db.update(applications)
+      .set({
+        checklist: JSON.stringify(
+          markChecklist(
+            parseJson(app.checklist, DEFAULT_CHECKLIST),
+            "export_package",
+            true,
+          ),
+        ),
+        updatedAt: new Date().toISOString(),
+      })
+      .where(eq(applications.id, applicationId))
+      .run();
+  }
+  revalidatePath(`/packages/${applicationId}`);
+  // Use a query param route via storage key basename
+  redirect(
+    `/api/exports/package?key=${encodeURIComponent(result.storageKey)}`,
+  );
+}
+
+export async function addPartner(
+  _prev: ActionState,
+  formData: FormData,
+): Promise<ActionState> {
+  const session = await requireSession();
+  authorize(session, "content.edit");
+  const applicationId = String(formData.get("applicationId") || "");
+  const partnerName = String(formData.get("partnerName") || "").trim();
+  if (!partnerName) return { error: "Partner name required." };
+
+  const app = db
+    .select()
+    .from(applications)
+    .where(
+      and(
+        eq(applications.id, applicationId),
+        eq(applications.orgId, session.orgId!),
+      ),
+    )
+    .get();
+  if (!app) return { error: "Application not found." };
+
+  db.insert(applicationPartners)
+    .values({
+      id: nanoid(),
+      applicationId,
+      orgId: session.orgId!,
+      partnerName,
+      role: String(formData.get("role") || "subconsultant"),
+      disciplines: JSON.stringify(
+        String(formData.get("disciplines") || "")
+          .split(",")
+          .map((s) => s.trim())
+          .filter(Boolean),
+      ),
+      contactName: String(formData.get("contactName") || "") || null,
+      notes: String(formData.get("notes") || "") || null,
+    })
+    .run();
+
+  populateApplicationFromLibrary({
+    applicationId,
+    orgId: session.orgId!,
+  });
+  persistComplianceChecks(applicationId, session.orgId!);
+  revalidatePath(`/packages/${applicationId}`);
+  return { ok: true, message: "Partner/subconsultant associated." };
+}
+
+export async function removePartner(formData: FormData): Promise<void> {
+  const session = await requireSession();
+  authorize(session, "content.edit");
+  const partnerId = String(formData.get("partnerId") || "");
+  const applicationId = String(formData.get("applicationId") || "");
+  db.delete(applicationPartners)
+    .where(eq(applicationPartners.id, partnerId))
+    .run();
+  populateApplicationFromLibrary({
+    applicationId,
+    orgId: session.orgId!,
+  });
+  revalidatePath(`/packages/${applicationId}`);
+}
+
+// silence unused import warnings for junction tables used indirectly
+void applicationProjects;
+void applicationEmployees;

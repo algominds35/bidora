@@ -1,5 +1,5 @@
 import { hashSync } from "bcryptjs";
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { nanoid } from "nanoid";
 import { DEMO_ORG_SLUG } from "../constants";
 import { db } from "./index";
@@ -8,6 +8,7 @@ import {
   employees,
   opportunities,
   opportunityEvents,
+  opportunityRequirements,
   opportunitySources,
   orgMembers,
   orgOffices,
@@ -18,8 +19,12 @@ import {
   subscriptions,
   users,
   auditLogs,
+  applicationPartners,
 } from "./schema";
 import { scoreProjectCompleteness } from "../library/completeness";
+import { populateApplicationFromLibrary } from "../applications/populate";
+import { persistComplianceChecks } from "../applications/compliance";
+import { DEFAULT_CHECKLIST } from "../applications/sf330";
 
 /** Isolated demo workspace — synthetic Northridge Collaborative A/E firm */
 
@@ -452,6 +457,7 @@ async function seed() {
   }
 
   enrichPhase3Demo(demoOrg.id);
+  enrichPhase4Demo(demoOrg.id);
 }
 
 function enrichPhase3Demo(orgId: string) {
@@ -682,6 +688,153 @@ function enrichPhase3Demo(orgId: string) {
   }
 
   console.log("Phase 3 demo enrichment applied (synthetic firm/library data)");
+}
+
+function enrichPhase4Demo(orgId: string) {
+  // Ensure at least one structured requirement on a Go opportunity for compliance links
+  const goOpp = db
+    .select()
+    .from(opportunities)
+    .where(and(eq(opportunities.orgId, orgId), eq(opportunities.stage, "go")))
+    .get();
+
+  if (goOpp) {
+    const existingReqs = db
+      .select()
+      .from(opportunityRequirements)
+      .where(eq(opportunityRequirements.opportunityId, goOpp.id))
+      .all();
+    if (existingReqs.length === 0) {
+      const reqDefs = [
+        {
+          category: "personnel",
+          label: "Licensed key personnel",
+          detail: "Provide resumes of licensed architects/engineers proposed for the contract.",
+          isKnockout: true,
+        },
+        {
+          category: "past_performance",
+          label: "Relevant past performance",
+          detail: "Demonstrate relevant federal or public A/E project experience.",
+          isKnockout: false,
+        },
+        {
+          category: "registration",
+          label: "Active SAM registration",
+          detail: "Prime must maintain active SAM.gov registration with valid UEI.",
+          isKnockout: true,
+        },
+      ];
+      for (const r of reqDefs) {
+        db.insert(opportunityRequirements)
+          .values({
+            id: nanoid(),
+            orgId,
+            opportunityId: goOpp.id,
+            category: r.category,
+            label: r.label,
+            detail: `[SYNTHETIC DEMO] ${r.detail}`,
+            isKnockout: r.isKnockout,
+            source: "demo",
+            confidence: 1,
+          })
+          .run();
+      }
+    }
+
+    let app = db
+      .select()
+      .from(applications)
+      .where(
+        and(
+          eq(applications.orgId, orgId),
+          eq(applications.opportunityId, goOpp.id),
+        ),
+      )
+      .get();
+
+    if (!app) {
+      const id = nanoid();
+      const member = db
+        .select()
+        .from(orgMembers)
+        .where(eq(orgMembers.orgId, orgId))
+        .get();
+      db.insert(applications)
+        .values({
+          id,
+          orgId,
+          opportunityId: goOpp.id,
+          title: `SF 330 — ${goOpp.title.slice(0, 60)}`,
+          status: "draft",
+          formType: "sf330",
+          dueAt: goOpp.dueAt,
+          createdBy: member?.userId || "demo",
+          checklist: JSON.stringify(DEFAULT_CHECKLIST),
+        })
+        .run();
+      app = db.select().from(applications).where(eq(applications.id, id)).get()!;
+    } else if (!app.checklist) {
+      db.update(applications)
+        .set({ checklist: JSON.stringify(DEFAULT_CHECKLIST) })
+        .where(eq(applications.id, app.id))
+        .run();
+    }
+
+    const verifiedProjects = db
+      .select()
+      .from(projects)
+      .where(and(eq(projects.orgId, orgId), eq(projects.reviewStatus, "verified")))
+      .all()
+      .filter((p) => !p.archivedAt)
+      .sort((a, b) => (b.completenessScore || 0) - (a.completenessScore || 0))
+      .slice(0, 4);
+
+    const verifiedEmployees = db
+      .select()
+      .from(employees)
+      .where(
+        and(
+          eq(employees.orgId, orgId),
+          eq(employees.reviewStatus, "verified"),
+          eq(employees.isActive, true),
+        ),
+      )
+      .all()
+      .filter((e) => !e.archivedAt)
+      .slice(0, 4);
+
+    populateApplicationFromLibrary({
+      applicationId: app.id,
+      orgId,
+      projectIds: verifiedProjects.map((p) => p.id),
+      employeeIds: verifiedEmployees.map((e) => e.id),
+    });
+    persistComplianceChecks(app.id, orgId);
+
+    const partners = db
+      .select()
+      .from(applicationPartners)
+      .where(eq(applicationPartners.applicationId, app.id))
+      .all();
+    if (partners.length === 0) {
+      db.insert(applicationPartners)
+        .values({
+          id: nanoid(),
+          applicationId: app.id,
+          orgId,
+          partnerName: "Summit Structural Partners (Synthetic)",
+          role: "subconsultant",
+          disciplines: JSON.stringify(["structural"]),
+          contactName: "Jordan Lee",
+          notes: "[SYNTHETIC DEMO] Subconsultant association hook only.",
+        })
+        .run();
+      populateApplicationFromLibrary({ applicationId: app.id, orgId });
+    }
+  }
+
+  console.log("Phase 4 demo enrichment applied (SF 330 application workspace)");
 }
 
 seed().catch((err) => {

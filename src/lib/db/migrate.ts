@@ -332,7 +332,77 @@ CREATE TABLE IF NOT EXISTS applications (
   form_type TEXT NOT NULL DEFAULT 'sf330',
   due_at TEXT,
   created_by TEXT NOT NULL,
+  approved_by TEXT,
+  approved_at TEXT,
   submitted_at TEXT,
+  checklist TEXT,
+  updated_at TEXT NOT NULL DEFAULT (datetime('now')),
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
+CREATE TABLE IF NOT EXISTS application_versions (
+  id TEXT PRIMARY KEY,
+  application_id TEXT NOT NULL REFERENCES applications(id) ON DELETE CASCADE,
+  version INTEGER NOT NULL,
+  payload TEXT NOT NULL,
+  export_storage_key TEXT,
+  created_by TEXT NOT NULL,
+  note TEXT,
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
+CREATE TABLE IF NOT EXISTS application_sections (
+  id TEXT PRIMARY KEY,
+  application_id TEXT NOT NULL REFERENCES applications(id) ON DELETE CASCADE,
+  section_key TEXT NOT NULL,
+  title TEXT NOT NULL,
+  content TEXT NOT NULL,
+  source TEXT NOT NULL DEFAULT 'user',
+  verification_status TEXT NOT NULL DEFAULT 'unverified',
+  sort_order INTEGER NOT NULL DEFAULT 0,
+  updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE UNIQUE INDEX IF NOT EXISTS application_sections_app_key
+  ON application_sections(application_id, section_key);
+
+CREATE TABLE IF NOT EXISTS application_projects (
+  application_id TEXT NOT NULL REFERENCES applications(id) ON DELETE CASCADE,
+  project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+  sort_order INTEGER NOT NULL DEFAULT 0,
+  narrative_override TEXT,
+  UNIQUE(application_id, project_id)
+);
+
+CREATE TABLE IF NOT EXISTS application_employees (
+  application_id TEXT NOT NULL REFERENCES applications(id) ON DELETE CASCADE,
+  employee_id TEXT NOT NULL REFERENCES employees(id) ON DELETE CASCADE,
+  sort_order INTEGER NOT NULL DEFAULT 0,
+  role_override TEXT,
+  UNIQUE(application_id, employee_id)
+);
+
+CREATE TABLE IF NOT EXISTS application_checks (
+  id TEXT PRIMARY KEY,
+  application_id TEXT NOT NULL REFERENCES applications(id) ON DELETE CASCADE,
+  check_key TEXT NOT NULL,
+  severity TEXT NOT NULL,
+  status TEXT NOT NULL,
+  issue_kind TEXT NOT NULL DEFAULT 'deterministic',
+  message TEXT NOT NULL,
+  requirement_id TEXT,
+  section_key TEXT,
+  citation TEXT
+);
+
+CREATE TABLE IF NOT EXISTS application_partners (
+  id TEXT PRIMARY KEY,
+  application_id TEXT NOT NULL REFERENCES applications(id) ON DELETE CASCADE,
+  org_id TEXT NOT NULL REFERENCES orgs(id) ON DELETE CASCADE,
+  partner_name TEXT NOT NULL,
+  role TEXT NOT NULL DEFAULT 'subconsultant',
+  disciplines TEXT,
+  contact_name TEXT,
+  notes TEXT,
   created_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
 
@@ -438,6 +508,19 @@ const employeeUpgrades: Array<[string, string]> = [
 for (const [name, ddl] of employeeUpgrades) {
   addColumnIfMissing(db, "employees", name, ddl);
 }
+
+const applicationUpgrades: Array<[string, string]> = [
+  ["approved_by", "approved_by TEXT"],
+  ["approved_at", "approved_at TEXT"],
+  ["checklist", "checklist TEXT"],
+  ["updated_at", "updated_at TEXT"],
+];
+for (const [name, ddl] of applicationUpgrades) {
+  addColumnIfMissing(db, "applications", name, ddl);
+}
+db.exec(
+  `UPDATE applications SET updated_at = COALESCE(updated_at, created_at, datetime('now')) WHERE updated_at IS NULL`,
+);
 
 db.close();
 console.log(`Migrated SQLite database at ${dbPath}`);
