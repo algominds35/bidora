@@ -34,10 +34,12 @@ function Feedback({ state }: { state: ActionState }) {
 
 export function SelectionsForm({
   applicationId,
+  opportunityId,
   projects,
   employees,
 }: {
   applicationId: string;
+  opportunityId?: string | null;
   projects: Array<{
     id: string;
     name: string;
@@ -62,6 +64,9 @@ export function SelectionsForm({
   return (
     <form action={action} className="space-y-4">
       <input type="hidden" name="applicationId" value={applicationId} />
+      {opportunityId ? (
+        <input type="hidden" name="opportunityId" value={opportunityId} />
+      ) : null}
       <div className="grid gap-6 lg:grid-cols-2">
         <fieldset className="space-y-2">
           <legend className="text-sm font-medium text-[var(--forest)]">
@@ -71,6 +76,12 @@ export function SelectionsForm({
             Only library rows are used — unverified rows stay highlighted.
           </p>
           <div className="max-h-64 space-y-2 overflow-y-auto rounded-lg border border-[var(--forest)]/10 p-3">
+            {projects.length === 0 ? (
+              <p className="text-xs text-[var(--charcoal)]/55">
+                No library projects on this instance yet. Refresh the page or
+                open Packages again to re-seed the demo library.
+              </p>
+            ) : null}
             {projects.map((p) => (
               <label
                 key={p.id}
@@ -103,6 +114,11 @@ export function SelectionsForm({
             Key personnel (Section E)
           </legend>
           <div className="max-h-64 space-y-2 overflow-y-auto rounded-lg border border-[var(--forest)]/10 p-3">
+            {employees.length === 0 ? (
+              <p className="text-xs text-[var(--charcoal)]/55">
+                No library personnel on this instance yet. Refresh to re-seed.
+              </p>
+            ) : null}
             {employees.map((e) => (
               <label
                 key={e.id}
@@ -140,10 +156,12 @@ export function SelectionsForm({
 
 export function NarrativeForm({
   applicationId,
+  opportunityId,
   sectionKey,
   narrative,
 }: {
   applicationId: string;
+  opportunityId?: string | null;
   sectionKey: string;
   narrative: string;
 }) {
@@ -154,6 +172,9 @@ export function NarrativeForm({
   return (
     <form action={action} className="space-y-3">
       <input type="hidden" name="applicationId" value={applicationId} />
+      {opportunityId ? (
+        <input type="hidden" name="opportunityId" value={opportunityId} />
+      ) : null}
       <input type="hidden" name="sectionKey" value={sectionKey} />
       <Label htmlFor="narrative">Section H narrative (human-authored)</Label>
       <textarea
@@ -174,13 +195,18 @@ export function NarrativeForm({
 
 export function ComplianceRefreshForm({
   applicationId,
+  opportunityId,
 }: {
   applicationId: string;
+  opportunityId?: string | null;
 }) {
   const [state, action, pending] = useActionState(refreshCompliance, initial);
   return (
     <form action={action} className="flex flex-wrap items-center gap-3">
       <input type="hidden" name="applicationId" value={applicationId} />
+      {opportunityId ? (
+        <input type="hidden" name="opportunityId" value={opportunityId} />
+      ) : null}
       <Button type="submit" variant="secondary" disabled={pending}>
         {pending ? "Refreshing…" : "Refresh compliance matrix"}
       </Button>
@@ -189,11 +215,20 @@ export function ComplianceRefreshForm({
   );
 }
 
-export function ApprovalForm({ applicationId }: { applicationId: string }) {
+export function ApprovalForm({
+  applicationId,
+  opportunityId,
+}: {
+  applicationId: string;
+  opportunityId?: string | null;
+}) {
   const [state, action, pending] = useActionState(approveApplication, initial);
   return (
     <form action={action} className="space-y-3 rounded-lg border border-[var(--forest)]/15 bg-[var(--cloud)] p-4">
       <input type="hidden" name="applicationId" value={applicationId} />
+      {opportunityId ? (
+        <input type="hidden" name="opportunityId" value={opportunityId} />
+      ) : null}
       <p className="text-sm text-[var(--charcoal)]/75">
         Explicit human approval is required before finalize. Bidora will not
         invent signatures or qualifications.
@@ -208,11 +243,20 @@ export function ApprovalForm({ applicationId }: { applicationId: string }) {
   );
 }
 
-export function FinalizeForm({ applicationId }: { applicationId: string }) {
+export function FinalizeForm({
+  applicationId,
+  opportunityId,
+}: {
+  applicationId: string;
+  opportunityId?: string | null;
+}) {
   const [state, action, pending] = useActionState(finalizeApplication, initial);
   return (
     <form action={action} className="flex flex-wrap items-center gap-3">
       <input type="hidden" name="applicationId" value={applicationId} />
+      {opportunityId ? (
+        <input type="hidden" name="opportunityId" value={opportunityId} />
+      ) : null}
       <Button type="submit" disabled={pending}>
         {pending ? "Finalizing…" : "Finalize + versioned PDF"}
       </Button>
@@ -221,7 +265,13 @@ export function FinalizeForm({ applicationId }: { applicationId: string }) {
   );
 }
 
-export function ExportForms({ applicationId }: { applicationId: string }) {
+export function ExportForms({
+  applicationId,
+  opportunityId,
+}: {
+  applicationId: string;
+  opportunityId?: string | null;
+}) {
   const [pdfState, pdfAction, pdfPending] = useActionState(
     exportPdfAction,
     initial,
@@ -234,12 +284,18 @@ export function ExportForms({ applicationId }: { applicationId: string }) {
     <div className="flex flex-wrap gap-3">
       <form action={pdfAction}>
         <input type="hidden" name="applicationId" value={applicationId} />
+        {opportunityId ? (
+          <input type="hidden" name="opportunityId" value={opportunityId} />
+        ) : null}
         <Button type="submit" variant="secondary" disabled={pdfPending}>
           {pdfPending ? "Exporting…" : "Export PDF preview"}
         </Button>
       </form>
       <form action={zipAction}>
         <input type="hidden" name="applicationId" value={applicationId} />
+        {opportunityId ? (
+          <input type="hidden" name="opportunityId" value={opportunityId} />
+        ) : null}
         <Button type="submit" variant="secondary" disabled={zipPending}>
           {zipPending ? "Zipping…" : "Export package ZIP"}
         </Button>
@@ -249,11 +305,20 @@ export function ExportForms({ applicationId }: { applicationId: string }) {
   );
 }
 
-export function PartnerForm({ applicationId }: { applicationId: string }) {
+export function PartnerForm({
+  applicationId,
+  opportunityId,
+}: {
+  applicationId: string;
+  opportunityId?: string | null;
+}) {
   const [state, action, pending] = useActionState(addPartner, initial);
   return (
     <form action={action} className="grid gap-3 sm:grid-cols-2">
       <input type="hidden" name="applicationId" value={applicationId} />
+      {opportunityId ? (
+        <input type="hidden" name="opportunityId" value={opportunityId} />
+      ) : null}
       <div className="space-y-1">
         <Label htmlFor="partnerName">Partner / subconsultant</Label>
         <Input id="partnerName" name="partnerName" required />
