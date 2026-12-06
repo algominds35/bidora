@@ -62,7 +62,7 @@ export function evaluateProductionGates(): ProductionGate {
     id: "database",
     ok: !prod || durableDb,
     detail: durableDb
-      ? "Postgres DATABASE_URL configured"
+      ? "Postgres DATABASE_URL is set (format ok) — confirm Neon row says Reachable; wrong password still breaks Pipeline"
       : prod
         ? "Production still on SQLite/tmp — configure DATABASE_DRIVER=postgres + DATABASE_URL for durable multi-instance data"
         : `Local driver=${driver || "sqlite"}`,
