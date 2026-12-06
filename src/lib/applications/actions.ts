@@ -73,6 +73,20 @@ export async function createApplicationFromOpportunity(
     .get();
   if (!opp) throw new Error("Opportunity not found");
 
+  const { isSf330Applicable } = await import("@/lib/applications/sf330");
+  if (
+    !isSf330Applicable({
+      title: opp.title,
+      summary: opp.summary,
+      noticeType: opp.noticeType,
+      psc: opp.psc,
+    })
+  ) {
+    throw new Error(
+      "SF 330 draft is only created for applicable A/E / qualifications-based solicitations.",
+    );
+  }
+
   const existing = db
     .select()
     .from(applications)
@@ -102,7 +116,7 @@ export async function createApplicationFromOpportunity(
     })
     .run();
 
-  // Prefer Assistant match-run recommendations; fall back to verified completeness.
+  // Prefer Bidora Intelligence match-run recommendations; fall back to verified completeness.
   const { latestMatchRun } = await import("@/lib/queries/library");
   const match = latestMatchRun(session.orgId!, opportunityId);
   const matchedProjectIds = (match?.projectMatches || [])

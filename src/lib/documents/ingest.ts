@@ -8,7 +8,6 @@ import {
   extractRequirementsOpenAI,
   resolveExtractionMode,
 } from "@/lib/analysis/extract";
-import { aiConfigured } from "@/lib/auth/config";
 import { db } from "@/lib/db";
 import {
   documentChunks,
@@ -271,9 +270,11 @@ export async function processExtractJob(jobId: string) {
       .all();
     const text = chunks.map((c) => c.text).join("\n");
 
-    const mode = resolveExtractionMode(aiConfigured());
+    const mode = resolveExtractionMode(
+      Boolean(process.env.OPENAI_API_KEY?.trim()),
+    );
     let reqs = extractRequirementsHeuristic(text);
-    let sourceTag: "heuristic" | "openai" = "heuristic";
+    let sourceTag: "heuristic" | "ai" = "heuristic";
     let modelName: string | null = null;
     let note =
       "No OPENAI_API_KEY — heuristic extraction only (not labeled as AI).";
@@ -283,7 +284,7 @@ export async function processExtractJob(jobId: string) {
       const ai = await extractRequirementsOpenAI(text);
       if (ai.requirements.length > 0) {
         reqs = ai.requirements;
-        sourceTag = "openai";
+        sourceTag = "ai";
         modelName = ai.model;
         note = "Live OpenAI extraction; citations verified against source text.";
         promptVersion = "openai-extract-v1";
@@ -321,7 +322,7 @@ export async function processExtractJob(jobId: string) {
         model: modelName,
         outputRef: JSON.stringify({
           requirements: reqs.length,
-          mode: sourceTag === "openai" ? "ai" : "heuristic",
+          mode: sourceTag === "ai" ? "ai" : "heuristic",
           note,
         }),
         promptVersion,

@@ -598,6 +598,7 @@ export function runSqliteMigrate(dbPath = resolveSqlitePath()) {
     ["review_status", "review_status TEXT DEFAULT 'verified'"],
     ["import_source", "import_source TEXT"],
     ["is_synthetic", "is_synthetic INTEGER DEFAULT 0"],
+    ["cover_image_url", "cover_image_url TEXT"],
     ["archived_at", "archived_at TEXT"],
     ["duplicated_from_id", "duplicated_from_id TEXT"],
   ];
@@ -611,6 +612,7 @@ export function runSqliteMigrate(dbPath = resolveSqlitePath()) {
     ["review_status", "review_status TEXT DEFAULT 'verified'"],
     ["import_source", "import_source TEXT"],
     ["resume_import_status", "resume_import_status TEXT"],
+    ["photo_url", "photo_url TEXT"],
     ["is_synthetic", "is_synthetic INTEGER DEFAULT 0"],
     ["archived_at", "archived_at TEXT"],
     ["created_at", "created_at TEXT"],

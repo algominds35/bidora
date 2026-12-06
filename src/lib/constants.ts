@@ -92,7 +92,7 @@ export const APP_NAV = [
   { href: "/projects", label: "Projects", icon: "FolderKanban" },
   { href: "/people", label: "People", icon: "Users" },
   { href: "/packages", label: "Packages", icon: "FileStack" },
-  { href: "/assistant", label: "Assistant", icon: "Sparkles" },
+  { href: "/assistant", label: "Bidora Intelligence", icon: "Sparkles" },
   { href: "/notifications", label: "Alerts", icon: "Bell" },
   { href: "/settings", label: "Settings", icon: "Settings" },
 ] as const;

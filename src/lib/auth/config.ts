@@ -30,10 +30,16 @@ export function samGovConfigured(): boolean {
   return Boolean(process.env.SAM_GOV_API_KEY?.trim());
 }
 
+/** True when any AI provider key is present (legacy / chat-adjacent surfaces). */
 export function aiConfigured(): boolean {
   return Boolean(
     process.env.OPENAI_API_KEY?.trim() || process.env.ANTHROPIC_API_KEY?.trim(),
   );
+}
+
+/** True only when live OpenAI extraction/chat can run. */
+export function openaiConfigured(): boolean {
+  return Boolean(process.env.OPENAI_API_KEY?.trim());
 }
 
 export function emailConfigured(): boolean {
@@ -50,6 +56,7 @@ export function integrationStatus() {
     stripe: stripeConfigured(),
     samGov: samGovConfigured(),
     ai: aiConfigured(),
+    openai: openaiConfigured(),
     email: emailConfigured(),
   };
 }

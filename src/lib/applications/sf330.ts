@@ -155,3 +155,30 @@ export function emptySectionContent(key: string): Record<string, unknown> {
       return {};
   }
 }
+
+/** SF 330 packages apply to A/E qualifications / Brooks Act pursuits — not every notice. */
+export function isSf330Applicable(input: {
+  title?: string | null;
+  summary?: string | null;
+  noticeType?: string | null;
+  psc?: string | null;
+}): boolean {
+  const blob = [input.title, input.summary, input.noticeType, input.psc]
+    .filter(Boolean)
+    .join(" ")
+    .toLowerCase();
+  if (!blob.trim()) return false;
+  if (/\bsf[\s-]?330\b/.test(blob)) return true;
+  if (/brooks\s*act|qualifications[\s-]?based|qbs\b/.test(blob)) return true;
+  if (/\ba\/e\b|architect(?:ure|ural)?(?:\s|&|\/|\band\b)+\s*engineer/.test(blob))
+    return true;
+  if (/\b(c1[0-9]{2}|architect-engineer|a-e services)\b/.test(blob)) return true;
+  // Explicit non-A/E product/supply notices
+  if (/\b(commodity|supply|construction only|invitation for bid)\b/.test(blob) &&
+      !/\barchitect|engineer|design services\b/.test(blob)) {
+    return false;
+  }
+  return /\b(design services|engineering services|professional services)\b/.test(
+    blob,
+  );
+}

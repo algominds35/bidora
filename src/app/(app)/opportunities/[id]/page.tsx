@@ -59,7 +59,7 @@ async function DetailBody({
 
   const tabs = [
     { key: "overview", label: "Overview" },
-    { key: "assistant", label: "Assistant" },
+    { key: "assistant", label: "Intelligence" },
     { key: "brief", label: "Brief" },
     { key: "documents", label: "Documents" },
     { key: "requirements", label: "Requirements" },
@@ -258,7 +258,7 @@ async function DetailBody({
           <IntelligenceAnalysisPanel snapshot={intelligenceSnapshot} />
         ) : (
           <EmptyState
-            title="Assistant analysis unavailable"
+            title="Bidora Intelligence analysis unavailable"
             description="Could not assemble verified analysis for this opportunity."
           />
         )
@@ -365,7 +365,7 @@ async function DetailBody({
               href={`/assistant?opportunityId=${id}&view=chat`}
               className="text-sm text-[var(--forest)] underline-offset-2 hover:underline"
             >
-              Open Assistant chat →
+              Open Bidora Intelligence chat →
             </Link>
           </div>
           <CollabPanel

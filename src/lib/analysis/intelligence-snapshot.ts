@@ -4,7 +4,7 @@
  * Never invents scores, requirements, or qualifications.
  */
 import { and, desc, eq } from "drizzle-orm";
-import { aiConfigured } from "@/lib/auth/config";
+import { openaiConfigured } from "@/lib/auth/config";
 import { db } from "@/lib/db";
 import {
   documentChunks,
@@ -18,6 +18,7 @@ import {
   latestMatchRun,
   getFirmProfile,
 } from "@/lib/queries/library";
+import { isSf330Applicable } from "@/lib/applications/sf330";
 import { listOpportunityRequirements } from "@/lib/queries/opportunities";
 import { listApplications } from "@/lib/queries/applications";
 
@@ -400,13 +401,21 @@ export function getBidoraIntelligenceSnapshot(
       href: `/opportunities/${opportunityId}?tab=requirements`,
     });
   }
-  nextActions.push({
-    label: "Prepare SF 330",
-    href: applicationId
-      ? `/packages/${applicationId}`
-      : `/opportunities/${opportunityId}?tab=overview`,
-    primary: true,
-  });
+  const sf330Applicable = isSf330Applicable(opp);
+  if (sf330Applicable) {
+    nextActions.push({
+      label: "Prepare SF 330",
+      href: applicationId
+        ? `/packages/${applicationId}`
+        : `/opportunities/${opportunityId}?tab=overview`,
+      primary: true,
+    });
+  } else {
+    nextActions.push({
+      label: "SF 330 not applicable",
+      href: `/opportunities/${opportunityId}?tab=overview`,
+    });
+  }
   if (applicationId) {
     nextActions.push({
       label: "Compliance review",
@@ -422,7 +431,7 @@ export function getBidoraIntelligenceSnapshot(
     href: `/opportunities/${opportunityId}?tab=eligibility`,
   });
   nextActions.push({
-    label: "Ask Assistant chat",
+    label: "Ask Bidora Intelligence chat",
     href: `/assistant?opportunityId=${opportunityId}&view=chat`,
   });
   if (opp.stage === "new" || !opp.savedAt) {
@@ -439,17 +448,36 @@ export function getBidoraIntelligenceSnapshot(
     opp.sourceId,
   ].filter(Boolean) as string[];
 
+  const hasAiReqs = requirements.some(
+    (r) => r.source === "ai" || r.source === "openai",
+  );
+  const libraryFit = match?.projectMatches[0]?.score ?? null;
+  // Never surface thin provisional fit scores — prefer library match or insufficient evidence.
   const fit =
-    match?.projectMatches[0]?.score ??
-    (opp.fitScore != null ? Number(opp.fitScore) : null);
+    libraryFit != null
+      ? libraryFit
+      : hasAiReqs && opp.fitScore != null && Number(opp.fitScore) > 55
+        ? Number(opp.fitScore)
+        : null;
 
   const summaryParts: string[] = [];
-  if (opp.summary) summaryParts.push(opp.summary.slice(0, 420));
+  if (requirements.length > 0) {
+    summaryParts.push(
+      `${requirements.length} cited requirement(s) extracted (${requirements.filter((r) => r.source === "ai" || r.source === "openai").length} OpenAI / ${requirements.filter((r) => r.source === "heuristic").length} heuristic).`,
+    );
+  }
   if (scorecard?.summary) summaryParts.push(scorecard.summary);
   if (match?.projectMatches[0]) {
     summaryParts.push(
       `Top library reference: ${match.projectMatches[0].projectName} (${Math.round(match.projectMatches[0].score)}% match).`,
     );
+  } else if (requirements.length > 0) {
+    summaryParts.push(
+      "No library project match yet — add verified past-performance projects or refresh matching. Qualification fit is withheld until evidence exists.",
+    );
+  }
+  if (opp.summary && requirements.length === 0) {
+    summaryParts.push(opp.summary.slice(0, 280));
   }
   if (summaryParts.length === 0) {
     summaryParts.push(
@@ -482,18 +510,22 @@ export function getBidoraIntelligenceSnapshot(
       stage: opp.stage,
       labels,
     },
-    aiKeyPresent: aiConfigured(),
+    aiKeyPresent: openaiConfigured(),
     analysisStatus: {
       label:
         requirements.some((r) => r.source === "ai")
-          ? "AI extraction present"
+          ? "OpenAI extraction present"
           : requirements.length > 0
-            ? "Heuristic / stored extraction"
-            : aiConfigured()
-              ? "AI analyze pending"
-              : "Heuristic-only (no AI key)",
+            ? openaiConfigured()
+              ? "Heuristic / stored extraction (OpenAI key present — refresh to retry)"
+              : "Heuristic / stored extraction"
+            : openaiConfigured()
+              ? "OpenAI analyze pending"
+              : "Heuristic-only (no OPENAI_API_KEY)",
       requirementsCount: requirements.length,
-      aiExtractCount: requirements.filter((r) => r.source === "ai").length,
+      aiExtractCount: requirements.filter(
+        (r) => r.source === "ai" || r.source === "openai",
+      ).length,
       heuristicCount: requirements.filter((r) => r.source === "heuristic")
         .length,
       analyzeJobsQueued: analyzeJobs.filter((j) => j.status === "queued")
@@ -507,11 +539,11 @@ export function getBidoraIntelligenceSnapshot(
     },
     scorecards: {
       qualificationFit: fit,
-      qualificationFitSource: match
+      qualificationFitSource: match?.projectMatches[0]
         ? "Library project match (stored)"
-        : opp.fitScore != null
-          ? "Stored fit score on opportunity"
-          : "No verified fit yet",
+        : fit == null
+          ? "Insufficient evidence — no verified qualification score"
+          : "Stored fit score on opportunity",
       mandatoryMet,
       mandatoryTotal,
       matchingProjects: match?.projectMatches.length ?? 0,

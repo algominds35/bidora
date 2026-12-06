@@ -23,7 +23,9 @@ export function EnsureIntelligenceButton({
         disabled={pending}
         onClick={() => {
           startTransition(async () => {
-            const res = await ensureOpportunityIntelligence(opportunityId);
+            const res = await ensureOpportunityIntelligence(opportunityId, {
+              forceRefresh: true,
+            });
             const parts = [res.message];
             if (res.attachmentNote) parts.push(res.attachmentNote);
             if (res.attachmentsDownloaded > 0) {

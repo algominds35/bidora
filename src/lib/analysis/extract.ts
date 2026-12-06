@@ -1,6 +1,7 @@
 /**
- * Deterministic solicitation requirement extraction (offline-capable).
- * AI provider path is optional — never invents requirements without text spans.
+ * Solicitation requirement extraction.
+ * Heuristic path is offline-capable. OpenAI path never invents requirements
+ * without a verifiable citation span in the source text.
  */
 
 export type ExtractedRequirement = {
@@ -20,13 +21,15 @@ const PERSONNEL_RE =
 const PAST_PERF_RE =
   /\b(past performance|comparable project|similar project|within \d+ years|reference project)\b/i;
 const SUBMIT_RE =
-  /\b(submit|due date|response deadline|page limit|volume\s*[ivx0-9]+|sf[\s-]?330)\b/i;
+  /\b(submit|due date|response deadline|page limit|volume\s*[ivx0-9]+|sf[\s-]?330|proposal due)\b/i;
 const SET_ASIDE_RE =
   /\b(set[- ]aside|small business|sdvosb|wosb|hubzone|8\(a\)|dbE|WBE)\b/i;
 const SCOPE_RE =
   /\b(a\/e|architect|engineering|design services|proposed design|structural|hvac|modernization|renovation|capacity|facilities management|professional services)\b/i;
 const REGISTRATION_RE =
   /\b(sam\.gov|unique entity|uei|cage code|active registration)\b/i;
+const DEADLINE_RE =
+  /\b(closing date|response date|offers due|proposals? due|submission deadline|due by|nlt\b|no later than)\b/i;
 
 function pushUnique(
   out: ExtractedRequirement[],
@@ -39,12 +42,21 @@ function pushUnique(
   out.push(item);
 }
 
+/** Normalize for citation matching (whitespace / quotes / dashes). */
+export function normalizeCitationHaystack(text: string): string {
+  return text
+    .toLowerCase()
+    .replace(/[\u2018\u2019\u201c\u201d]/g, "'")
+    .replace(/[\u2013\u2014]/g, "-")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
 /**
  * Heuristic extraction labeled for offline / no-AI runs.
  * Confidence stays ≤ 0.55 so UI never presents these as model-grade.
  */
 export function extractRequirementsHeuristic(text: string): ExtractedRequirement[] {
-  // Split on newlines and sentence boundaries so dense CSV descriptions still yield spans.
   const lines = text
     .replace(/\r\n/g, "\n")
     .split(/\n|(?<=[.!?])\s+(?=[A-Z("])/)
@@ -94,6 +106,16 @@ export function extractRequirementsHeuristic(text: string): ExtractedRequirement
         confidence: 0.4,
       });
     }
+    if (DEADLINE_RE.test(line)) {
+      pushUnique(out, {
+        category: "deadline",
+        label: line.slice(0, 90),
+        detail: line,
+        isKnockout: true,
+        citationText: line.slice(0, 240),
+        confidence: 0.48,
+      });
+    }
     if (SET_ASIDE_RE.test(line)) {
       pushUnique(out, {
         category: "set_aside",
@@ -119,24 +141,9 @@ export function extractRequirementsHeuristic(text: string): ExtractedRequirement
         category: "scope",
         label: line.slice(0, 90),
         detail: line,
-        isKnockout: KO_RE.test(line),
+        isKnockout: false,
         citationText: line.slice(0, 240),
         confidence: 0.36,
-      });
-    }
-    if (
-      KO_RE.test(line) &&
-      !EVAL_RE.test(line) &&
-      !PERSONNEL_RE.test(line) &&
-      !PAST_PERF_RE.test(line)
-    ) {
-      pushUnique(out, {
-        category: "eligibility",
-        label: line.slice(0, 90),
-        detail: line,
-        isKnockout: true,
-        citationText: line.slice(0, 240),
-        confidence: 0.4,
       });
     }
   }
@@ -146,15 +153,19 @@ export function extractRequirementsHeuristic(text: string): ExtractedRequirement
 
 export type ExtractionMode = "heuristic" | "ai_pending" | "ai";
 
-/** Honest mode label for jobs / UI. */
-export function resolveExtractionMode(aiKeysPresent: boolean): ExtractionMode {
-  return aiKeysPresent ? "ai" : "heuristic";
+/** Honest mode label for jobs / UI — OpenAI only, not Anthropic-only. */
+export function resolveExtractionMode(openaiKeyPresent: boolean): ExtractionMode {
+  return openaiKeyPresent ? "ai" : "heuristic";
 }
 
 function citationExistsInSource(citation: string, source: string): boolean {
-  const needle = citation.trim().slice(0, 48).toLowerCase();
+  const hay = normalizeCitationHaystack(source);
+  const needle = normalizeCitationHaystack(citation).slice(0, 64);
   if (needle.length < 12) return false;
-  return source.toLowerCase().includes(needle);
+  if (hay.includes(needle)) return true;
+  // Retry with a shorter core span if punctuation trimmed the match.
+  const short = needle.slice(0, 36);
+  return short.length >= 16 && hay.includes(short);
 }
 
 /**
@@ -167,6 +178,7 @@ export async function extractRequirementsOpenAI(
   requirements: ExtractedRequirement[];
   model: string | null;
   error?: string;
+  droppedForCitation?: number;
 }> {
   const key = process.env.OPENAI_API_KEY?.trim();
   if (!key) {
@@ -189,7 +201,10 @@ export async function extractRequirementsOpenAI(
           {
             role: "system",
             content:
-              "Extract US A/E procurement requirements from solicitation text. Return JSON {\"requirements\":[{\"category\",\"label\",\"detail\",\"isKnockout\",\"citationText\",\"confidence\"}]}. citationText MUST be a verbatim substring from the source. Never invent licenses, scores, or qualifications. Categories: eligibility|evaluation|personnel|past_performance|submission|set_aside|other.",
+              "Extract US federal A/E (architecture & engineering) procurement requirements from solicitation or notice text. Return JSON {\"requirements\":[{\"category\",\"label\",\"detail\",\"isKnockout\",\"citationText\",\"confidence\"}]}. " +
+              "Cover: eligibility, evaluation criteria, key personnel, past performance, submission instructions, deadlines, set-asides, and SF 330 / Brooks Act items when present. " +
+              "citationText MUST be a verbatim contiguous substring copied from the source (prefer 20–180 characters). Never invent licenses, scores, dates, or qualifications not in the text. " +
+              "Categories: eligibility|evaluation|personnel|past_performance|submission|deadline|set_aside|scope|other. Prefer 6–16 high-signal items over filler.",
           },
           {
             role: "user",
@@ -222,13 +237,17 @@ export async function extractRequirementsOpenAI(
       };
     }
     const out: ExtractedRequirement[] = [];
+    let droppedForCitation = 0;
     for (const item of parsed.requirements || []) {
       if (!item || typeof item !== "object") continue;
       const r = item as Record<string, unknown>;
       const citationText = String(r.citationText || "").trim();
       const detail = String(r.detail || "").trim();
       if (!citationText || !detail) continue;
-      if (!citationExistsInSource(citationText, text)) continue;
+      if (!citationExistsInSource(citationText, text)) {
+        droppedForCitation += 1;
+        continue;
+      }
       pushUnique(out, {
         category: String(r.category || "other").slice(0, 40),
         label: String(r.label || detail).slice(0, 90),
@@ -244,6 +263,13 @@ export async function extractRequirementsOpenAI(
     return {
       requirements: out,
       model: data.model || "gpt-4o-mini",
+      droppedForCitation,
+      error:
+        out.length === 0
+          ? droppedForCitation > 0
+            ? `OpenAI returned items but ${droppedForCitation} lacked verifiable citations`
+            : "OpenAI returned zero requirements"
+          : undefined,
     };
   } catch (err) {
     return {

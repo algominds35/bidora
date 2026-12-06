@@ -75,15 +75,17 @@ export function evaluateProductionGates(): ProductionGate {
       : "SAM_GOV_API_KEY missing — live federal ingest blocked (demo/manual still labeled)",
   });
 
-  const ai = Boolean(
-    process.env.OPENAI_API_KEY?.trim() || process.env.ANTHROPIC_API_KEY?.trim(),
-  );
+  const openai = Boolean(process.env.OPENAI_API_KEY?.trim());
+  const anthropicOnly =
+    !openai && Boolean(process.env.ANTHROPIC_API_KEY?.trim());
   checks.push({
     id: "ai",
     ok: true,
-    detail: ai
-      ? "AI key present — document analysis / assistant live path enabled"
-      : "No AI key — heuristic/retrieval-only paths",
+    detail: openai
+      ? "OPENAI_API_KEY present — Bidora Intelligence live extract enabled"
+      : anthropicOnly
+        ? "ANTHROPIC_API_KEY present but unused for extract — set OPENAI_API_KEY for live analysis"
+        : "No OPENAI_API_KEY — heuristic/retrieval-only paths",
   });
 
   const blocked = checks.some((c) => !c.ok && (c.id === "auth_secret"));
