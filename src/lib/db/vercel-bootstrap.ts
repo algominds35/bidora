@@ -285,6 +285,49 @@ function ensureDemoLibrary(
     );
   }
 
+  // Authorized representative for SF 330 Sections B / I (never auto-signs).
+  sqlite
+    .prepare(
+      `UPDATE orgs SET authorized_reps = COALESCE(NULLIF(authorized_reps, ''), ?), updated_at = ?
+       WHERE id = ?`,
+    )
+    .run(
+      JSON.stringify([
+        {
+          fullName: "Alex Rivera",
+          title: "Managing Principal",
+          email: "demo@bidora.local",
+          phone: "303-555-0142",
+        },
+      ]),
+      now,
+      orgId,
+    );
+
+  // Verified project–personnel links so Section G matrix is not empty for demos.
+  const linkPe = sqlite.prepare(
+    `INSERT OR IGNORE INTO project_employees (project_id, employee_id, role_on_project)
+     VALUES (?, ?, ?)`,
+  );
+  const demoLinks: Array<[number, number, string]> = [
+    [0, 0, "Project Architect"],
+    [0, 1, "Structural Lead"],
+    [1, 0, "Design Principal"],
+    [1, 2, "Proposal Manager"],
+    [2, 0, "Principal-in-Charge"],
+    [2, 3, "MEP Lead"],
+  ];
+  for (const [pIdx, eIdx, role] of demoLinks) {
+    const p = DEMO_PROJECT_LIBRARY[pIdx];
+    const e = DEMO_PERSONNEL_LIBRARY[eIdx];
+    if (!p || !e) continue;
+    linkPe.run(
+      demoRowId(`proj_${pIdx}_${p.typology}`, orgId),
+      demoRowId(`emp_${eIdx}`, orgId),
+      role,
+    );
+  }
+
   // Synthetic jobs (Pipeline + Discover). Scoped ids so every demo JWT org gets them.
   const insertOpp = sqlite.prepare(
     `INSERT OR IGNORE INTO opportunities (

@@ -181,7 +181,14 @@ async function renderSf330Pdf(payload: {
   const drawLine = (text: string, opts?: { bold?: boolean; size?: number; color?: ReturnType<typeof rgb> }) => {
     const size = opts?.size ?? 10;
     ensureSpace(size + 6);
-    page.drawText(text.slice(0, 110), {
+    // Helvetica/WinAnsi cannot encode arrows or fancy dashes from UI copy.
+    const safe = text
+      .replace(/[→←↔⇒⇔]/g, "->")
+      .replace(/[—–]/g, "-")
+      .replace(/[“”]/g, '"')
+      .replace(/[‘’]/g, "'")
+      .replace(/[^\x09\x0A\x0D\x20-\x7E]/g, "?");
+    page.drawText(safe.slice(0, 110), {
       x: margin,
       y,
       size,
@@ -253,21 +260,29 @@ function sectionToLines(
 ): string[] {
   const lines: string[] = [];
   if (key === "sf330_a") {
+    lines.push(`1. Title and Location: ${content.titleAndLocation || content.projectTitle || "(missing)"}`);
+    lines.push(`2. Public Notice Date: ${content.publicNoticeDate || "(missing)"}`);
+    lines.push(`3. Solicitation or Project Number: ${content.solicitationNumber || "(missing)"}`);
     lines.push(`Agency: ${content.agency || "(missing)"}`);
-    lines.push(`Solicitation: ${content.solicitationNumber || "(missing)"}`);
-    lines.push(`Project title: ${content.projectTitle || "(missing)"}`);
-    lines.push(`Location: ${content.location || "(missing)"}`);
     lines.push(`Due: ${content.dueAt || "(none)"}`);
+    if (content.projectLimit) {
+      lines.push(
+        `Example project limit: ${content.projectLimit} (${content.projectLimitSource || "gsa_default"})`,
+      );
+    }
     if (content.isSyntheticOpportunity) {
       lines.push("[SYNTHETIC DEMO opportunity — not a live SAM notice]");
     }
   } else if (key === "sf330_b") {
-    lines.push(`POC: ${content.contactName || "(missing)"}`);
-    lines.push(`Title: ${content.title || "(missing)"}`);
-    lines.push(`Email: ${content.email || "(missing)"}`);
-    lines.push(`Office: ${content.office || "(missing)"}`);
+    lines.push(`4. Name: ${content.contactName || "(missing)"}`);
+    lines.push(`5. Title: ${content.title || "(missing)"}`);
+    lines.push(`6. Firm: ${content.firmName || content.office || "(missing)"}`);
+    lines.push(`7. Telephone: ${content.phone || "(missing)"}`);
+    lines.push(`8. E-mail: ${content.email || "(missing)"}`);
   } else if (key === "sf330_c") {
     lines.push(`Prime: ${content.primeFirm || "(missing)"}`);
+    lines.push(`Address: ${content.address || "(missing)"}`);
+    lines.push(`Role: ${content.roleInContract || "Prime"}`);
     const partners = (content.partners as Array<{ partnerName: string; role: string }>) || [];
     if (partners.length === 0) {
       lines.push("Partners/subconsultants: none listed");
@@ -277,75 +292,139 @@ function sectionToLines(
       }
     }
   } else if (key === "sf330_d") {
-    const roles = (content.roles as Array<{ name: string; title: string }>) || [];
-    if (roles.length === 0) lines.push("(No roles drafted)");
-    for (const r of roles) lines.push(`  · ${r.name} — ${r.title}`);
+    const roles =
+      (content.roles as Array<{ name: string; title: string; role?: string; firmName?: string }>) ||
+      [];
+    if (roles.length === 0) lines.push("(No organizational chart roles drafted)");
+    for (const r of roles) {
+      lines.push(
+        `  · ${r.name} — ${r.role || r.title || "(role missing)"}${r.firmName ? ` @ ${r.firmName}` : ""}`,
+      );
+    }
     if (content.note) lines.push(String(content.note));
   } else if (key === "sf330_e") {
     const personnel =
       (content.personnel as Array<{
         fullName: string;
+        roleInContract?: string | null;
         title: string;
         yearsExperience: number | null;
+        yearsWithFirm?: number | null;
+        firmName?: string;
+        firmLocation?: string;
+        education?: string | null;
+        currentRegistration?: string | null;
+        otherQualifications?: string | null;
         verificationStatus: string;
         missingFields: string[];
         licenses: unknown[];
+        relevantProjects?: Array<{
+          titleAndLocation: string;
+          yearCompleted: number | null;
+          roleOnProject: string | null;
+        }>;
+        isSynthetic?: boolean;
       }>) || [];
     if (personnel.length === 0) lines.push("(No key personnel selected)");
-    for (const p of personnel) {
+    personnel.forEach((p, i) => {
+      lines.push(`Resume ${i + 1}${p.isSynthetic ? " [SYNTHETIC DEMO]" : ""}`);
+      lines.push(`  12. Name: ${p.fullName}`);
+      lines.push(`  13. Role in this contract: ${p.roleInContract || p.title || "(missing)"}`);
       lines.push(
-        `  · ${p.fullName} — ${p.title || "(no title)"} · ${p.yearsExperience ?? "?"} yrs · ${p.verificationStatus}`,
+        `  14. Years experience: ${p.yearsExperience ?? "(missing)"} · With firm: ${p.yearsWithFirm ?? "(missing)"}`,
       );
       lines.push(
-        `    Licenses on file: ${p.licenses?.length ? JSON.stringify(p.licenses) : "NONE — not invented"}`,
+        `  15. Firm: ${p.firmName || "(missing)"}${p.firmLocation ? ` — ${p.firmLocation}` : ""}`,
       );
+      lines.push(`  16. Education: ${p.education || "(missing — not invented)"}`);
+      lines.push(
+        `  17. Current registration: ${p.currentRegistration || (p.licenses?.length ? JSON.stringify(p.licenses) : "NONE on file — not invented")}`,
+      );
+      lines.push(
+        `  18. Other qualifications: ${p.otherQualifications || "(missing)"}`,
+      );
+      if (p.relevantProjects?.length) {
+        lines.push("  19. Relevant projects (verified links):");
+        for (const rp of p.relevantProjects) {
+          lines.push(
+            `     · ${rp.titleAndLocation} · ${rp.yearCompleted || "?"} · ${rp.roleOnProject || "(role missing)"}`,
+          );
+        }
+      } else {
+        lines.push("  19. Relevant projects: none linked — not invented");
+      }
       if (p.missingFields?.length) {
         lines.push(`    Missing/unverified fields: ${p.missingFields.join(", ")}`);
       }
-    }
+    });
   } else if (key === "sf330_f") {
     const projects =
       (content.projects as Array<{
+        keyNumber?: number;
         name: string;
+        titleAndLocation?: string;
         ownerClient: string | null;
         completionYear: number | null;
+        yearCompletedServices?: number | null;
         location: string;
         firmRole: string | null;
         verificationStatus: string;
         missingFields: string[];
         scopeSummary: string | null;
+        isSynthetic?: boolean;
       }>) || [];
+    if (content.projectLimitNote) lines.push(String(content.projectLimitNote));
     if (projects.length === 0) lines.push("(No example projects selected)");
     for (const p of projects) {
       lines.push(
-        `  · ${p.name} — ${p.ownerClient || "(no owner)"} · ${p.completionYear || "?"} · ${p.location || ""} · ${p.verificationStatus}`,
+        `Example ${p.keyNumber || "?"} — ${p.titleAndLocation || p.name}${p.isSynthetic ? " [SYNTHETIC DEMO]" : ""}`,
       );
-      if (p.firmRole) lines.push(`    Role: ${p.firmRole}`);
-      if (p.scopeSummary) lines.push(`    Scope: ${String(p.scopeSummary).slice(0, 200)}`);
+      lines.push(`  Owner: ${p.ownerClient || "(missing)"}`);
+      lines.push(
+        `  Year completed: ${p.yearCompletedServices ?? p.completionYear ?? "(missing)"}`,
+      );
+      if (p.firmRole) lines.push(`  Firm role: ${p.firmRole}`);
+      if (p.scopeSummary) lines.push(`  Description: ${String(p.scopeSummary).slice(0, 280)}`);
       if (p.missingFields?.length) {
-        lines.push(`    Missing/unverified fields: ${p.missingFields.join(", ")}`);
+        lines.push(`  Missing/unverified fields: ${p.missingFields.join(", ")}`);
       }
     }
   } else if (key === "sf330_g") {
-    const matrix =
-      (content.matrix as Array<{
-        employeeName: string;
-        projectName: string;
-        roleOnProject: string | null;
+    const grid =
+      (content.grid as Array<{
+        name: string;
+        roleInContract: string | null;
+        marks: Array<{ projectKey: number; participates: boolean }>;
       }>) || [];
-    if (matrix.length === 0) {
+    const projectKeys =
+      (content.projectKeys as Array<{ keyNumber: number; title: string }>) || [];
+    if (!grid.length) {
       lines.push(String(content.note || "(No participation matrix)"));
     } else {
-      for (const m of matrix) {
+      if (content.note) lines.push(String(content.note));
+      for (const row of grid) {
+        const xs = row.marks
+          .filter((m) => m.participates)
+          .map((m) => String(m.projectKey))
+          .join(", ");
         lines.push(
-          `  · ${m.employeeName} on ${m.projectName}${m.roleOnProject ? ` (${m.roleOnProject})` : ""}`,
+          `  · ${row.name} (${row.roleInContract || "role?"}) -> projects: ${xs || "(none verified)"}`,
         );
+      }
+      if (projectKeys.length) {
+        lines.push("29. Example projects key:");
+        for (const pk of projectKeys) lines.push(`  ${pk.keyNumber}. ${pk.title}`);
       }
     }
   } else if (key === "sf330_h") {
     const narrative = String(content.narrative || "").trim();
     lines.push(narrative || "(Section H narrative empty — human must author; not auto-generated as qualification claims.)");
     if (content.disclaimer) lines.push(String(content.disclaimer));
+  } else if (key === "sf330_i") {
+    lines.push(`33. Name: ${content.representativeName || "(missing)"}`);
+    lines.push(`33. Title: ${content.representativeTitle || "(missing)"}`);
+    lines.push("31–32. Signature / date: BLANK — never fabricated by Bidora");
+    if (content.signatureNote) lines.push(String(content.signatureNote));
   } else if (key === "sf330_part2") {
     lines.push(`Legal name: ${content.legalName || "(missing)"}`);
     lines.push(`UEI: ${content.uei || "(missing)"}  CAGE: ${content.cageCode || "(missing)"}`);
