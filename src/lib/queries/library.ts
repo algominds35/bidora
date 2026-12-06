@@ -129,6 +129,10 @@ export function latestMatchRun(orgId: string, opportunityId: string) {
       typology: projects.typology,
       completenessScore: projects.completenessScore,
       isSynthetic: projects.isSynthetic,
+      coverImageUrl: projects.coverImageUrl,
+      constructionCost: projects.constructionCost,
+      completionYear: projects.completionYear,
+      ownerClient: projects.ownerClient,
     })
     .from(projectMatches)
     .innerJoin(projects, eq(projects.id, projectMatches.projectId))
@@ -146,6 +150,8 @@ export function latestMatchRun(orgId: string, opportunityId: string) {
       fullName: employees.fullName,
       title: employees.title,
       isSynthetic: employees.isSynthetic,
+      photoUrl: employees.photoUrl,
+      yearsExperience: employees.yearsExperience,
     })
     .from(employeeMatches)
     .innerJoin(employees, eq(employees.id, employeeMatches.employeeId))

@@ -84,15 +84,15 @@ export function stagesInWorkflowOrder(
   return ordered;
 }
 
-/** Nav for authenticated shell — mirrors PRODUCT_SPEC modules */
+/** Nav for authenticated shell — Bidora Intelligence workspace first among tools */
 export const APP_NAV = [
   { href: "/overview", label: "Overview", icon: "LayoutDashboard" },
-  { href: "/opportunities", label: "Pipeline", icon: "Kanban" },
   { href: "/opportunities/discover", label: "Discover", icon: "Search" },
-  { href: "/projects", label: "Projects", icon: "FolderKanban" },
-  { href: "/people", label: "People", icon: "Users" },
-  { href: "/packages", label: "Packages", icon: "FileStack" },
   { href: "/assistant", label: "Bidora Intelligence", icon: "Sparkles" },
+  { href: "/opportunities", label: "Pipeline", icon: "Kanban" },
+  { href: "/projects", label: "Projects", icon: "FolderKanban" },
+  { href: "/people", label: "Personnel", icon: "Users" },
+  { href: "/packages", label: "SF 330", icon: "FileStack" },
   { href: "/notifications", label: "Alerts", icon: "Bell" },
   { href: "/settings", label: "Settings", icon: "Settings" },
 ] as const;

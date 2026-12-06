@@ -88,6 +88,10 @@ export type IntelligenceSnapshot = {
     score: number;
     explanation: string;
     typology: string | null;
+    coverImageUrl: string | null;
+    constructionCost: number | null;
+    completionYear: number | null;
+    ownerClient: string | null;
   }>;
   people: Array<{
     id: string;
@@ -95,6 +99,15 @@ export type IntelligenceSnapshot = {
     title: string | null;
     score: number;
     explanation: string;
+    photoUrl: string | null;
+    yearsExperience: number | null;
+  }>;
+  eligibilityCriteria: Array<{
+    label: string;
+    status: string;
+    lane: string;
+    detail: string;
+    evidence: string;
   }>;
   missingEvidence: string[];
   hardBlockers: string[];
@@ -312,7 +325,7 @@ export function getBidoraIntelligenceSnapshot(
   }
   if (!match) {
     missingEvidence.push(
-      "No library match run yet — Assistant will run matching when Projects/People exist.",
+      "No library match run yet — Bidora Intelligence will run matching when Projects/Personnel exist.",
     );
   }
   if (docs.length === 0) {
@@ -557,6 +570,10 @@ export function getBidoraIntelligenceSnapshot(
       score: p.score,
       explanation: p.explanation || "",
       typology: p.typology,
+      coverImageUrl: p.coverImageUrl ?? null,
+      constructionCost: p.constructionCost ?? null,
+      completionYear: p.completionYear ?? null,
+      ownerClient: p.ownerClient ?? null,
     })),
     people: (match?.employeeMatches || []).slice(0, 8).map((e) => ({
       id: e.employeeId,
@@ -564,7 +581,19 @@ export function getBidoraIntelligenceSnapshot(
       title: e.title,
       score: e.score,
       explanation: e.explanation || "",
+      photoUrl: e.photoUrl ?? null,
+      yearsExperience: e.yearsExperience ?? null,
     })),
+    eligibilityCriteria: (scorecard?.criteria || [])
+      .filter((c) => c.label)
+      .slice(0, 12)
+      .map((c) => ({
+        label: c.label || "",
+        status: c.status || "needs_review",
+        lane: c.lane || "solicitation_specific",
+        detail: c.detail || "",
+        evidence: (c as { evidence?: string }).evidence || "",
+      })),
     missingEvidence,
     hardBlockers,
     sourcePanels,
