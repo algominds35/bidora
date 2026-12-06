@@ -96,6 +96,7 @@ export type IntelligenceSnapshot = {
     explanation: string;
   }>;
   missingEvidence: string[];
+  hardBlockers: string[];
   sourcePanels: Array<{
     id: string;
     title: string;
@@ -110,11 +111,18 @@ export type IntelligenceSnapshot = {
 };
 
 function parseScorecard(raw: string | null | undefined): {
-  mandatoryFailures?: Array<{ label?: string; detail?: string }>;
+  mandatoryFailures?: Array<{
+    label?: string;
+    detail?: string;
+    status?: string;
+  }>;
+  missingEvidence?: Array<{ label?: string; detail?: string; status?: string }>;
   criteria?: Array<{
     status?: string;
     label?: string;
     detail?: string;
+    category?: string;
+    lane?: string;
   }>;
   summary?: string;
   canRecommendGo?: boolean;
@@ -122,11 +130,22 @@ function parseScorecard(raw: string | null | undefined): {
   if (!raw) return null;
   try {
     return JSON.parse(raw) as {
-      mandatoryFailures?: Array<{ label?: string; detail?: string }>;
+      mandatoryFailures?: Array<{
+        label?: string;
+        detail?: string;
+        status?: string;
+      }>;
+      missingEvidence?: Array<{
+        label?: string;
+        detail?: string;
+        status?: string;
+      }>;
       criteria?: Array<{
         status?: string;
         label?: string;
         detail?: string;
+        category?: string;
+        lane?: string;
       }>;
       summary?: string;
       canRecommendGo?: boolean;
@@ -249,26 +268,41 @@ export function getBidoraIntelligenceSnapshot(
     };
   });
 
-  const mandatoryCriteria = (scorecard?.criteria || []).filter(
-    (c) => (c as { category?: string }).category === "mandatory",
+  // Score mandatory from solicitation-specific lane (not federal readiness gaps).
+  const solicitationMandatory = (scorecard?.criteria || []).filter(
+    (c) =>
+      c.category === "mandatory" &&
+      (c.lane === "solicitation_specific" || !c.lane),
   );
   const mandatoryTotal =
-    mandatoryCriteria.length > 0
-      ? mandatoryCriteria.length
+    solicitationMandatory.length > 0
+      ? solicitationMandatory.length
       : reqRows.filter((r) => r.isKnockout).length;
   const mandatoryMet =
-    mandatoryCriteria.length > 0
-      ? mandatoryCriteria.filter((c) => c.status === "satisfied").length
+    solicitationMandatory.length > 0
+      ? solicitationMandatory.filter((c) => c.status === "satisfied").length
       : reqRows.filter((r) => r.isKnockout && r.status === "met").length;
 
-  const missingEvidence: string[] = [];
+  const hardBlockers: string[] = [];
   for (const f of scorecard?.mandatoryFailures || []) {
     const line = [f.label, f.detail].filter(Boolean).join(" — ");
-    if (line) missingEvidence.push(line);
+    if (line) hardBlockers.push(line);
   }
-  for (const c of missingCriteria) {
+
+  const missingEvidence: string[] = [];
+  const gaps =
+    scorecard?.missingEvidence ||
+    (scorecard?.criteria || []).filter((c) => c.status === "missing_evidence");
+  for (const c of gaps) {
     const line = [c.label, c.detail].filter(Boolean).join(" — ");
     if (line && !missingEvidence.includes(line)) missingEvidence.push(line);
+  }
+  for (const c of missingCriteria) {
+    if (c.status === "not_satisfied") continue; // hard blockers listed separately
+    const line = [c.label, c.detail].filter(Boolean).join(" — ");
+    if (line && !missingEvidence.includes(line) && !hardBlockers.includes(line)) {
+      missingEvidence.push(line);
+    }
   }
   if (requirements.length === 0) {
     missingEvidence.push(
@@ -282,7 +316,7 @@ export function getBidoraIntelligenceSnapshot(
   }
   if (docs.length === 0) {
     missingEvidence.push(
-      "No solicitation document uploaded — PDF analysis citations require an uploaded file.",
+      "No solicitation document on file — automatic fetch may be unavailable; use manual upload.",
     );
   }
 
@@ -373,8 +407,18 @@ export function getBidoraIntelligenceSnapshot(
       : `/opportunities/${opportunityId}?tab=overview`,
     primary: true,
   });
+  if (applicationId) {
+    nextActions.push({
+      label: "Compliance review",
+      href: `/packages/${applicationId}?tab=compliance`,
+    });
+    nextActions.push({
+      label: "Export package",
+      href: `/packages/${applicationId}?tab=export`,
+    });
+  }
   nextActions.push({
-    label: "Open compliance / Go-No-Go",
+    label: "Open Go/No-Go",
     href: `/opportunities/${opportunityId}?tab=eligibility`,
   });
   nextActions.push({
@@ -490,6 +534,7 @@ export function getBidoraIntelligenceSnapshot(
       explanation: e.explanation || "",
     })),
     missingEvidence,
+    hardBlockers,
     sourcePanels,
     nextActions,
     applicationId,

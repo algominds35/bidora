@@ -1,6 +1,16 @@
 export const BRAND = {
   name: "Bidora",
-  tagline: "Win more. Bid smarter.",
+  tagline: "Win more government contracts. Spend less time bidding.",
+  description:
+    "Bidora finds the right government contracts, evaluates your firm's qualifications and automates the preparation of your applications — all in one intelligent procurement platform for American architecture and engineering firms.",
+  audience: "American architecture and engineering firms",
+  primaryCta: "Book your personal demo",
+  pillars: [
+    "Discover more.",
+    "Qualify faster.",
+    "Bid smarter.",
+  ] as const,
+  intelligenceLine: "Powered by Bidora Intelligence.",
   colors: {
     forest: "#12382D",
     mint: "#9CE6B8",

@@ -128,8 +128,8 @@ export async function storeAndQueueDocument(opts: {
     })
     .run();
 
-  // Process async-style but inline for local Phase 2 (job model + status)
-  void processIngestJob(jobId).catch(() => undefined);
+  // Await parse so Assistant analysis can cite chunks immediately after upload/fetch.
+  await processIngestJob(jobId);
 
   return { documentId: docId, jobId };
 }

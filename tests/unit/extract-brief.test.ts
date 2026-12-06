@@ -20,6 +20,21 @@ describe("extractRequirementsHeuristic", () => {
     expect(resolveExtractionMode(false)).toBe("heuristic");
     expect(resolveExtractionMode(true)).toBe("ai");
   });
+
+  it("extracts cited scope lines from narrative pre-solicitations", () => {
+    const text = [
+      "GPO East Substation AE Design Addition.",
+      "The proposed design will outline a new structural HVAC enclosure for the East Substation.",
+      "Completed SF 330s shall be submitted by the response date.",
+      "Key personnel must include a registered architect.",
+    ].join("\n");
+    const reqs = extractRequirementsHeuristic(text);
+    expect(reqs.some((r) => r.category === "scope")).toBe(true);
+    expect(reqs.some((r) => /sf\s*330/i.test(r.detail))).toBe(true);
+    expect(reqs.every((r) => text.includes(r.citationText.slice(0, 24)))).toBe(
+      true,
+    );
+  });
 });
 
 describe("buildPursuitBrief", () => {
