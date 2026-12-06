@@ -66,12 +66,12 @@ function DiscoverRowActions({
         return;
       }
       setStatus("saved");
-      if (result.message && /Neon|server/i.test(result.message)) {
-        setHint(result.message);
-      }
+      setHint(result.message || "Saved to Pipeline.");
       onSaved();
       onShowSaved();
       router.refresh();
+      // Open the real Pipeline page (Neon-backed), not only the Discover filter.
+      router.push("/opportunities");
     });
   }
 
@@ -91,9 +91,9 @@ function DiscoverRowActions({
           variant="secondary"
           type="button"
           disabled={pending}
-          onClick={onShowSaved}
+          onClick={() => router.push("/opportunities")}
         >
-          In Pipeline — show
+          Open Pipeline
         </Button>
         {hint ? (
           <p className="max-w-[12rem] text-right text-[10px] text-[var(--muted)]">

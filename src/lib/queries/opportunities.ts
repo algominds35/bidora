@@ -45,9 +45,20 @@ function sortPipelineRows<T extends { dueAt: string | null }>(rows: T[]) {
   });
 }
 
+/** Saved pursuits only (not the full Discover inbox of stage=new). */
+function isPipelinePursuit(r: {
+  stage: string;
+  savedAt?: string | null;
+  dismissedAt?: string | null;
+}) {
+  if (r.dismissedAt) return false;
+  if (r.savedAt) return true;
+  return r.stage !== "new";
+}
+
 /** Prefer Neon so Pipeline matches Discover across Vercel instances. */
 export async function listPipelineOpportunitiesDurable(orgId: string) {
-  const sqliteRows = listPipelineOpportunities(orgId);
+  const sqliteRows = listPipelineOpportunities(orgId).filter(isPipelinePursuit);
   const {
     neonOpportunitiesEnabled,
     listNeonOpportunitiesForOrg,
@@ -56,18 +67,27 @@ export async function listPipelineOpportunitiesDurable(orgId: string) {
   if (neonOpportunitiesEnabled()) {
     try {
       let neonRows = await listNeonOpportunitiesForOrg(orgId);
-      if (neonRows.length === 0 && sqliteRows.length > 0) {
-        const promoted = await promoteSqliteOpportunitiesToNeon(
-          orgId,
-          sqliteRows,
+      // Promote any local saved/triage rows so Pipeline isn't blank after Save on SQLite-only Sync.
+      const localSaved = listPipelineOpportunities(orgId).filter(isPipelinePursuit);
+      if (localSaved.length > 0) {
+        const neonSavedIds = new Set(
+          neonRows
+            .filter(isPipelinePursuit)
+            .map((r) => `${r.sourceId}:${r.externalId}`),
         );
-        if (promoted > 0) {
+        const missing = localSaved.filter(
+          (r) => !neonSavedIds.has(`${r.sourceId}:${r.externalId}`),
+        );
+        if (missing.length > 0) {
+          await promoteSqliteOpportunitiesToNeon(orgId, missing);
           neonRows = await listNeonOpportunitiesForOrg(orgId);
         }
+      } else if (neonRows.length === 0 && sqliteRows.length > 0) {
+        await promoteSqliteOpportunitiesToNeon(orgId, sqliteRows);
+        neonRows = await listNeonOpportunitiesForOrg(orgId);
       }
-      const filtered = neonRows.filter((r) => !r.dismissedAt);
+      const filtered = neonRows.filter(isPipelinePursuit);
       if (filtered.length > 0) return sortPipelineRows(filtered);
-      // Neon empty and this instance has SQLite rows — show them rather than blank.
       if (sqliteRows.length > 0) return sqliteRows;
       return sortPipelineRows(filtered);
     } catch (err) {

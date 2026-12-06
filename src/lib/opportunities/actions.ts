@@ -123,50 +123,58 @@ export async function saveOpportunityToPipeline(
     isSynthetic: snapshot?.isSynthetic ?? Boolean(row?.isSynthetic),
   };
 
-  if (neonOpportunitiesEnabled()) {
+  const neonOn = neonOpportunitiesEnabled();
+  let neonSaved = false;
+  let neonError: string | null = null;
+
+  if (neonOn) {
     try {
       await ensureNeonOrgScaffold({
         orgId: session.orgId,
         orgName: session.orgName,
         orgSlug: session.orgSlug,
       });
-      if (snap.externalId) {
+      if (!snap.externalId) {
+        neonError =
+          "Missing SAM notice id on this row. Sync SAM.gov again, then Save.";
+      } else {
         const upserted = await upsertNeonOpportunityToPipeline(
           session.orgId,
           snap,
-          { stage: safeStage, ownerMemberId: session.memberId },
+          { stage: safeStage, ownerMemberId: session.memberId || null },
         );
         durableId = upserted.id;
+        neonSaved = true;
         savedSomewhere = true;
-      } else {
-        savedSomewhere = await saveNeonOpportunityToPipeline(
-          session.orgId,
-          opportunityId,
-          { stage: safeStage, ownerMemberId: session.memberId },
-        );
       }
     } catch (err) {
-      console.error(
-        "[bidora] neon save to pipeline failed",
-        err instanceof Error ? err.message : err,
-      );
+      neonError =
+        err instanceof Error
+          ? err.message.slice(0, 180)
+          : "Neon save failed";
+      console.error("[bidora] neon save to pipeline failed", neonError);
     }
   }
 
+  // SQLite mirror (best-effort). When Neon is on, SQLite alone must NOT count as success —
+  // that was why Discover said In Pipeline while /opportunities stayed empty.
   if (row) {
-    db.update(opportunities)
-      .set({
-        stage: safeStage,
-        savedAt: new Date().toISOString(),
-        dismissedAt: null,
-        ownerMemberId: session.memberId,
-        updatedAt: new Date().toISOString(),
-      })
-      .where(eq(opportunities.id, opportunityId))
-      .run();
-    savedSomewhere = true;
-  } else if (snap.externalId) {
-    // Persist on this instance too so Discover Stage flips even before Neon.
+    try {
+      db.update(opportunities)
+        .set({
+          stage: safeStage,
+          savedAt: new Date().toISOString(),
+          dismissedAt: null,
+          ownerMemberId: session.memberId,
+          updatedAt: new Date().toISOString(),
+        })
+        .where(eq(opportunities.id, opportunityId))
+        .run();
+      if (!neonOn) savedSomewhere = true;
+    } catch {
+      /* ignore */
+    }
+  } else if (snap.externalId && !neonOn) {
     try {
       const { upsertOpportunityForOrg } = await import(
         "@/lib/opportunities/upsert"
@@ -196,6 +204,14 @@ export async function saveOpportunityToPipeline(
     }
   }
 
+  if (neonOn && !neonSaved) {
+    return {
+      error: neonError
+        ? `Could not save to Pipeline (Neon): ${neonError}`
+        : "Could not save to Pipeline database. Sync SAM.gov, then Save again.",
+    };
+  }
+
   if (!savedSomewhere) {
     return {
       error:
@@ -208,9 +224,9 @@ export async function saveOpportunityToPipeline(
   revalidatePath(`/opportunities/${durableId}`);
   return {
     ok: true,
-    message: neonOpportunitiesEnabled()
-      ? "Saved to pipeline."
-      : "Saved on this server. Set Neon DATABASE_URL so Pipeline stays filled after refresh.",
+    message: neonOn
+      ? "Saved to Pipeline."
+      : "Saved on this server only. Set Neon DATABASE_URL so Pipeline works across refresh.",
   };
 }
 

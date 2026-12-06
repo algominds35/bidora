@@ -267,6 +267,7 @@ export async function upsertNeonOpportunityForOrg(
   }
 
   const id = nanoid();
+  // saved_at stays null on Sync ingest — only Save-to-Pipeline sets it.
   await sql`
     insert into opportunities (
       id, org_id, source_id, external_id, title, agency, location,
@@ -280,7 +281,7 @@ export async function upsertNeonOpportunityForOrg(
       ${item.setAside ?? null}, ${item.estimatedValue ?? null},
       ${item.summary ?? null}, ${stage}, ${item.noticeType ?? null},
       ${item.solicitationNumber ?? null}, ${item.sourceUrl ?? null},
-      ${isSynthetic}, ${now}, ${now}, ${now}
+      ${isSynthetic}, ${null}, ${now}, ${now}
     )
   `;
   return { id, created: true, duplicate: false };
