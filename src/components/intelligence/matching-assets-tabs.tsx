@@ -152,12 +152,16 @@ export function MatchingAssetsTabs({
   initialTab?: "projects" | "people";
 }) {
   const [tab, setTab] = useState<"projects" | "people">(initialTab);
+  const visibleProjects = projects.slice(0, 8);
+  const visiblePeople = people.slice(0, 8);
   const defaultProjects = useMemo(
-    () => new Set(projects.slice(0, 3).map((p) => p.id)),
+    () => new Set(visibleProjects.map((p) => p.id)),
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- ids only
     [projects],
   );
   const defaultPeople = useMemo(
-    () => new Set(people.slice(0, 3).map((p) => p.id)),
+    () => new Set(visiblePeople.map((p) => p.id)),
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- ids only
     [people],
   );
   const [selectedProjects, setSelectedProjects] =
@@ -189,7 +193,7 @@ export function MatchingAssetsTabs({
               : "pb-2 text-[#6b7280]"
           }
         >
-          Recommended Projects ({projects.length})
+          Recommended Projects ({visibleProjects.length})
         </button>
         <button
           type="button"
@@ -200,7 +204,7 @@ export function MatchingAssetsTabs({
               : "pb-2 text-[#6b7280]"
           }
         >
-          Recommended Personnel ({people.length})
+          Recommended Personnel ({visiblePeople.length})
         </button>
       </div>
 
@@ -214,7 +218,7 @@ export function MatchingAssetsTabs({
           </p>
         ) : (
           <ul className="mt-3 space-y-2.5">
-            {projects.slice(0, 3).map((p) => (
+            {visibleProjects.map((p) => (
               <li key={p.id}>
                 <div className="flex items-start gap-3 rounded-lg border border-[#eef0ee] p-2.5">
                   {canSelectForSf330 ? (
@@ -274,7 +278,7 @@ export function MatchingAssetsTabs({
         </p>
       ) : (
         <ul className="mt-3 space-y-2.5">
-          {people.slice(0, 3).map((p) => (
+          {visiblePeople.map((p) => (
             <li key={p.id}>
               <div className="flex items-start gap-3 rounded-lg border border-[#eef0ee] p-2.5">
                 {canSelectForSf330 ? (
