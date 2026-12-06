@@ -21,9 +21,13 @@ export default function DiscoverError({
         Discover couldn’t load
       </h1>
       <p className="text-[13px] text-[var(--muted)]">
-        Temporary glitch on the SQLite demo host (multi-instance /tmp). Try
-        again, Sync from Overview after reload, or use{" "}
-        <strong>Enter demo workspace</strong> on Sign in for a seeded firm.
+        This live host is still on <strong>Local Dev Auth + SQLite</strong>{" "}
+        (see the setup banner). Sync writes to an ephemeral per-instance{" "}
+        <code>/tmp</code> database, so Discover can fail across reloads. For a
+        real firm workspace, configure Neon Postgres (
+        <code>DATABASE_URL</code> + <code>DATABASE_DRIVER=postgres</code>) in
+        Vercel and redeploy. Meanwhile: Try again, open Pipeline, or use{" "}
+        <strong>Enter demo workspace</strong> for a seeded firm.
       </p>
       {error.digest ? (
         <p className="text-[11px] text-[var(--muted)]">Ref {error.digest}</p>
