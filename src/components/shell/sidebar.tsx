@@ -89,7 +89,7 @@ export function AppSidebar({
           </span>
           {!collapsed ? (
             <span className="mt-0.5 block truncate text-[10px] text-[var(--mint)]">
-              {BRAND.tagline}
+              Government Procurement for A&amp;E Firms
             </span>
           ) : null}
         </Link>
