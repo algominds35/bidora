@@ -76,13 +76,16 @@ async function DetailBody({
     typeof getBidoraIntelligenceSnapshot
   >;
   if (active === "assistant") {
-    const { mirrorNeonOpportunityToSqlite, neonOpportunitiesEnabled } =
+    const { resolveSqliteOpportunityId } =
       await import("@/lib/db/neon-opportunities");
-    if (neonOpportunitiesEnabled()) {
-      await mirrorNeonOpportunityToSqlite(session.orgId, id).catch(() => false);
-    }
-    await ensureOpportunityIntelligence(id).catch(() => null);
-    intelligenceSnapshot = getBidoraIntelligenceSnapshot(session.orgId, id);
+    const resolved =
+      (await resolveSqliteOpportunityId(session.orgId, id).catch(() => null)) ||
+      id;
+    await ensureOpportunityIntelligence(resolved).catch(() => null);
+    intelligenceSnapshot = getBidoraIntelligenceSnapshot(
+      session.orgId,
+      resolved,
+    );
   }
 
   const members = db
