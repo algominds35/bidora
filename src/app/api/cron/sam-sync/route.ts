@@ -7,7 +7,8 @@ import { BULK_IMPORT_SOFT_CAP } from "@/lib/integrations/procurement/sam/bulk-cs
 import { drainOpportunityAnalyzeQueue } from "@/lib/opportunities/opportunity-analyze";
 
 export const runtime = "nodejs";
-export const maxDuration = 300;
+/** Keep ≤60 for Hobby; raise on Pro if full-file Sync needs more wall time. */
+export const maxDuration = 60;
 
 function authorizeCron(req: Request): boolean {
   const secret = process.env.CRON_SECRET?.trim();
@@ -77,6 +78,8 @@ export async function GET(req: Request) {
     }
   }
 
+  // Drain analyze on the same daily run so Hobby (1×/day cron limit per job)
+  // still processes newly imported notices without an hourly schedule.
   const analyze = await drainOpportunityAnalyzeQueue(40);
 
   return NextResponse.json({

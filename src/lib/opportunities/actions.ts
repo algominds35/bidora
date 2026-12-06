@@ -347,7 +347,7 @@ export async function syncSamGovSearch(
         keywords,
         limit: BULK_IMPORT_SOFT_CAP,
         maxScan: 120_000,
-        timeoutMs: full ? 110_000 : 45_000,
+        timeoutMs: full ? 50_000 : 35_000,
         fullFile: full,
         filterMode: keywords ? "keywords" : "ae_strict",
         queueAnalysis: true,

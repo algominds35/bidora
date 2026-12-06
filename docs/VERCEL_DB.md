@@ -49,8 +49,8 @@ Opportunities API — and upsert up to **3,000** active A/E-relevant notices int
 Neon. Customer keyword/state/NAICS search runs against Postgres only (50 per page).
 
 Optional: set `CRON_SECRET` and send `Authorization: Bearer …` on cron routes.
-Analysis jobs drain via `/api/cron/analyze-opportunities` (heuristic first;
-OpenAI capped per org/day).
+Daily crons (Hobby-compatible): `sam-sync` at 06:00 UTC also drains analyze;
+`analyze-opportunities` at 06:30 UTC. Heuristic first; OpenAI capped per org/day.
 
 ## 5. SAM.gov HTTP 429 (API fallback only)
 
