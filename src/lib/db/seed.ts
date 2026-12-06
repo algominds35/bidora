@@ -532,22 +532,33 @@ function enrichPhase3Demo(orgId: string) {
       DEMO_PROJECT_LIBRARY.find((d) =>
         p.name.toLowerCase().includes(d.name.toLowerCase().slice(0, 24)),
       )?.coverImageUrl;
+    const demoMeta = DEMO_PROJECT_LIBRARY.find(
+      (d) =>
+        p.name.toLowerCase() === d.name.toLowerCase() ||
+        p.name.toLowerCase().includes(d.name.toLowerCase().slice(0, 24)),
+    );
     const next = {
       ...p,
-      ownerType: p.ownerType || "federal",
+      ownerType: p.ownerType || demoMeta?.ownerType || "federal",
+      firmRole: p.firmRole || demoMeta?.firmRole || "prime",
       clientContact: p.clientContact || "Synthetic POC",
-      squareFootage: p.squareFootage || 40000,
+      squareFootage: p.squareFootage || demoMeta?.squareFootage || 40000,
       isSynthetic: true,
       importSource: p.importSource || "demo",
       reviewStatus: p.reviewStatus || "verified",
       relevanceTags:
-        p.relevanceTags || JSON.stringify(["healthcare", "federal-adjacent"]),
-      coverImageUrl: p.coverImageUrl || fuzzyCover || null,
+        p.relevanceTags ||
+        (demoMeta
+          ? JSON.stringify([...demoMeta.relevanceTags])
+          : JSON.stringify(["healthcare", "federal-adjacent"])),
+      // Prefer current demo photograph assets over legacy SVG placeholders.
+      coverImageUrl: fuzzyCover || p.coverImageUrl || null,
     };
     const score = scoreProjectCompleteness(next);
     db.update(projects)
       .set({
         ownerType: next.ownerType,
+        firmRole: next.firmRole,
         clientContact: next.clientContact,
         squareFootage: next.squareFootage,
         isSynthetic: true,
@@ -656,10 +667,17 @@ function enrichPhase3Demo(orgId: string) {
           .where(eq(employees.orgId, orgId))
           .all()
           .find((p) => p.fullName.toLowerCase() === person.fullName.toLowerCase());
-        if (existing && !existing.photoUrl) {
+        if (existing) {
           db.update(employees)
             .set({
               photoUrl: person.photoUrl,
+              licenses: JSON.stringify([...person.licenses]),
+              disciplines: JSON.stringify([...person.disciplines]),
+              resumeSummary: person.resumeSummary,
+              yearsExperience: person.yearsExperience,
+              yearsWithFirm: person.yearsWithFirm,
+              title: person.title,
+              isSynthetic: true,
               updatedAt: new Date().toISOString(),
             })
             .where(eq(employees.id, existing.id))
@@ -676,9 +694,7 @@ function enrichPhase3Demo(orgId: string) {
           yearsExperience: person.yearsExperience,
           yearsWithFirm: person.yearsWithFirm,
           disciplines: JSON.stringify([...person.disciplines]),
-          licenses: JSON.stringify([
-            { state: "CO", type: "PE/RA", expiresAt: "2028-06-30" },
-          ]),
+          licenses: JSON.stringify([...person.licenses]),
           certifications: JSON.stringify([
             { name: "LEED AP", issuer: "USGBC", expiresAt: "2028-12-01" },
           ]),

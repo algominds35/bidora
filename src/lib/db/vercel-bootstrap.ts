@@ -2,6 +2,10 @@ import type Database from "better-sqlite3";
 import { hashSync } from "bcryptjs";
 import { DEMO_ORG_SLUG, OPPORTUNITY_STAGES, STAGE_LABELS } from "@/lib/constants";
 import type { SessionPayload } from "@/lib/auth/session";
+import {
+  DEMO_PERSONNEL_LIBRARY,
+  DEMO_PROJECT_LIBRARY,
+} from "@/lib/db/demo-firm-library";
 
 /** Stable IDs so every Vercel /tmp instance seeds the same demo row keys. */
 export const DEMO_IDS = {
@@ -176,127 +180,93 @@ function ensureDemoLibrary(
       .run(office, orgId, "Denver HQ", "Denver", "CO");
   }
 
-  const projectDefs = [
-    {
-      key: "proj_va",
-      name: "Mountain View VA Outpatient Clinic Expansion",
-      ownerClient: "Dept. of Veterans Affairs",
-      city: "Aurora",
-      state: "CO",
-      year: 2023,
-      cost: 48_000_000,
-      fee: 3_200_000,
-      typology: "healthcare",
-      disciplines: ["architecture", "mep"],
-      summary:
-        "40,000 SF outpatient clinic expansion including exam suites and pharmacy.",
-      score: 82,
-    },
-    {
-      key: "proj_stem",
-      name: "Front Range Community College STEM Building",
-      ownerClient: "Colorado Community College System",
-      city: "Westminster",
-      state: "CO",
-      year: 2022,
-      cost: 62_000_000,
-      fee: 4_100_000,
-      typology: "education",
-      disciplines: ["architecture", "structural", "civil"],
-      summary:
-        "New STEM academic building with labs, collaborative learning, and plaza.",
-      score: 74,
-    },
-    {
-      key: "proj_civic",
-      name: "City of Boulder Civic Campus Renovation",
-      ownerClient: "City of Boulder",
-      city: "Boulder",
-      state: "CO",
-      year: 2021,
-      cost: 28_500_000,
-      fee: 1_850_000,
-      typology: "civic",
-      disciplines: ["architecture", "civil"],
-      summary: "Phased renovation of civic campus with accessibility upgrades.",
-      score: 68,
-    },
-  ] as const;
-
   const insertProject = sqlite.prepare(
     `INSERT OR IGNORE INTO projects (
       id, org_id, name, owner_client, location_city, location_state, completion_year,
       construction_cost, firm_fee, firm_role, typology, disciplines, scope_summary,
-      relevance_tags, completeness_score, review_status, import_source, is_synthetic, created_at, updated_at
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'prime', ?, ?, ?, ?, ?, 'verified', 'demo', 1, ?, ?)`,
+      relevance_tags, completeness_score, review_status, import_source, is_synthetic,
+      cover_image_url, square_footage, created_at, updated_at
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'verified', 'demo', 1, ?, ?, ?, ?)`,
   );
-  for (const p of projectDefs) {
+  DEMO_PROJECT_LIBRARY.forEach((p, idx) => {
     insertProject.run(
-      demoRowId(p.key, orgId),
+      demoRowId(`proj_${idx}_${p.typology}`, orgId),
       orgId,
       p.name,
       p.ownerClient,
-      p.city,
-      p.state,
-      p.year,
-      p.cost,
-      p.fee,
+      p.locationCity,
+      p.locationState,
+      p.completionYear,
+      p.constructionCost,
+      p.firmFee,
+      p.firmRole,
       p.typology,
-      JSON.stringify(p.disciplines),
-      p.summary,
-      JSON.stringify([p.typology, "federal-adjacent"]),
-      p.score,
+      JSON.stringify([...p.disciplines]),
+      p.scopeSummary,
+      JSON.stringify([...p.relevanceTags]),
+      80,
+      p.coverImageUrl,
+      p.squareFootage,
       now,
       now,
     );
-  }
+  });
 
-  const people = [
-    {
-      key: "emp_jordan",
-      fullName: "Jordan Blake",
-      title: "Principal Architect",
-      years: 22,
-      withFirm: 11,
-      disciplines: ["architecture"],
-    },
-    {
-      key: "emp_sam",
-      fullName: "Sam Okonkwo",
-      title: "Structural Engineering Lead",
-      years: 18,
-      withFirm: 7,
-      disciplines: ["structural"],
-    },
-    {
-      key: "emp_casey",
-      fullName: "Casey Nguyen",
-      title: "Proposal Manager",
-      years: 12,
-      withFirm: 5,
-      disciplines: ["architecture"],
-    },
-  ] as const;
+  // Refresh photos/media on existing demo projects (legacy SVG → photographs).
+  const updateProjectMedia = sqlite.prepare(
+    `UPDATE projects SET cover_image_url = ?, firm_role = COALESCE(firm_role, ?),
+      scope_summary = COALESCE(scope_summary, ?), updated_at = ?
+     WHERE org_id = ? AND name = ?`,
+  );
+  for (const p of DEMO_PROJECT_LIBRARY) {
+    updateProjectMedia.run(
+      p.coverImageUrl,
+      p.firmRole,
+      p.scopeSummary,
+      now,
+      orgId,
+      p.name,
+    );
+  }
 
   const insertPerson = sqlite.prepare(
     `INSERT OR IGNORE INTO employees (
       id, org_id, full_name, title, office_id, years_experience, years_with_firm,
       disciplines, licenses, resume_summary, review_status, import_source,
-      is_synthetic, is_active
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'verified', 'demo', 1, 1)`,
+      is_synthetic, is_active, photo_url
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'verified', 'demo', 1, 1, ?)`,
   );
-  for (const person of people) {
+  DEMO_PERSONNEL_LIBRARY.forEach((person, idx) => {
     insertPerson.run(
-      demoRowId(person.key, orgId),
+      demoRowId(`emp_${idx}`, orgId),
       orgId,
       person.fullName,
       person.title,
       office,
-      person.years,
-      person.withFirm,
-      JSON.stringify(person.disciplines),
-      JSON.stringify([{ state: "CO", type: "PE/RA" }]),
-      `${person.title} with ${person.years} years of experience.`,
+      person.yearsExperience,
+      person.yearsWithFirm,
+      JSON.stringify([...person.disciplines]),
+      JSON.stringify([...person.licenses]),
+      person.resumeSummary,
+      person.photoUrl,
+    );
+  });
+
+  const updatePersonMedia = sqlite.prepare(
+    `UPDATE employees SET photo_url = ?, licenses = ?, resume_summary = ?,
+      disciplines = ?, years_experience = ?, updated_at = ?
+     WHERE org_id = ? AND full_name = ?`,
+  );
+  for (const person of DEMO_PERSONNEL_LIBRARY) {
+    updatePersonMedia.run(
+      person.photoUrl,
+      JSON.stringify([...person.licenses]),
+      person.resumeSummary,
+      JSON.stringify([...person.disciplines]),
+      person.yearsExperience,
+      now,
+      orgId,
+      person.fullName,
     );
   }
 
