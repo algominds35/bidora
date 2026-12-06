@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { drainOpportunityAnalyzeQueue } from "@/lib/opportunities/opportunity-analyze";
 
 export const runtime = "nodejs";
-export const maxDuration = 120;
+export const maxDuration = 60;
 
 function authorizeCron(req: Request): boolean {
   const secret = process.env.CRON_SECRET?.trim();

@@ -6,7 +6,7 @@
     },
     {
       "path": "/api/cron/analyze-opportunities",
-      "schedule": "15,45 * * * *"
+      "schedule": "30 6 * * *"
     }
   ]
 }

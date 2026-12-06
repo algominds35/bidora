@@ -23,8 +23,8 @@ import { LoadSampleNoticesForm } from "@/components/opportunities/load-sample-no
 import { UsFlag } from "@/components/ui/us-flag";
 import { DISCOVER_PAGE_SIZE } from "@/lib/db/neon-opportunities";
 
-/** Nationwide bulk Sync needs a longer serverless budget. */
-export const maxDuration = 120;
+/** Sync action budget (Hobby-safe). Cron shares the same ceiling unless Pro. */
+export const maxDuration = 60;
 
 const US_STATES = [
   "AL","AK","AZ","AR","CA","CO","CT","DE","FL","GA","HI","ID","IL","IN","IA",
