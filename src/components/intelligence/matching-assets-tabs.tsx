@@ -5,6 +5,7 @@ import { useMemo, useState } from "react";
 import { ChevronRight } from "lucide-react";
 import { createApplicationFromOpportunity } from "@/lib/applications/actions";
 import { Button } from "@/components/ui/button";
+import { resolveDemoProjectCoverUrl } from "@/lib/demo/project-images";
 
 export type MatchingProject = {
   id: string;
@@ -240,9 +241,13 @@ export function MatchingAssetsTabs({
                   >
                     {/* eslint-disable-next-line @next/next/no-img-element */}
                     <img
-                      src={p.coverImageUrl || "/demo/projects/civic-campus.jpg"}
+                      src={
+                        resolveDemoProjectCoverUrl(p.name, p.coverImageUrl) ||
+                        undefined
+                      }
                       alt=""
-                      className="h-14 w-16 rounded object-cover ring-1 ring-black/5"
+                      className="h-14 w-[4.5rem] shrink-0 rounded-md object-cover ring-1 ring-black/5"
+                      style={{ objectFit: "cover" }}
                     />
                     <div className="min-w-0 flex-1">
                       <p className="truncate text-[13px] font-semibold text-[#111827]">
@@ -252,7 +257,9 @@ export function MatchingAssetsTabs({
                         {[
                           money(p.constructionCost),
                           p.completionYear,
-                          p.ownerClient,
+                          p.typology
+                            ? `${p.typology.charAt(0).toUpperCase()}${p.typology.slice(1)} facility`
+                            : p.ownerClient,
                         ]
                           .filter(Boolean)
                           .join(" · ")}
@@ -317,6 +324,13 @@ export function MatchingAssetsTabs({
           ))}
         </ul>
       )}
+
+      {tab === "projects" && visibleProjects.length > 0 ? (
+        <p className="mt-2 text-[10px] text-[#9ca3af]">
+          Illustrative photographic references, not verified photographs of the
+          named projects.
+        </p>
+      ) : null}
 
       {canSelectForSf330 && createSf330 ? (
         <form action={createSf330} className="mt-3 flex flex-wrap items-center gap-2">

@@ -21,6 +21,7 @@ import {
 import { isSf330Applicable } from "@/lib/applications/sf330";
 import { listOpportunityRequirements } from "@/lib/queries/opportunities";
 import { listApplications } from "@/lib/queries/applications";
+import { resolveDemoProjectCoverUrl } from "@/lib/demo/project-images";
 
 export type IntelligenceRequirement = {
   id: string;
@@ -644,7 +645,10 @@ export function getBidoraIntelligenceSnapshot(
           locationLabel:
             [p.locationCity, p.locationState].filter(Boolean).join(", ") ||
             null,
-          coverImageUrl: p.coverImageUrl ?? null,
+          coverImageUrl: resolveDemoProjectCoverUrl(
+            p.projectName,
+            p.coverImageUrl ?? null,
+          ),
           constructionCost: p.constructionCost ?? null,
           completionYear: p.completionYear ?? null,
           ownerClient: p.ownerClient ?? null,

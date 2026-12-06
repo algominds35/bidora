@@ -18,7 +18,7 @@ export const DEMO_PROJECT_LIBRARY = [
     squareFootage: 40000,
     disciplines: ["architecture", "mep"],
     relevanceTags: ["va", "healthcare", "outpatient", "clinic"],
-    coverImageUrl: "/demo/projects/va-clinic.jpg",
+    coverImageUrl: "/images/demo-projects/mountain-view-va-clinic.jpg",
     scopeSummary:
       "[SYNTHETIC DEMO] 40,000 SF outpatient clinic expansion including exam suites and pharmacy.",
   },
@@ -36,7 +36,7 @@ export const DEMO_PROJECT_LIBRARY = [
     squareFootage: 95000,
     disciplines: ["architecture", "structural", "civil"],
     relevanceTags: ["education", "stem", "laboratory", "academic"],
-    coverImageUrl: "/demo/projects/stem-building.jpg",
+    coverImageUrl: "/images/demo-projects/front-range-stem-building.jpg",
     scopeSummary:
       "[SYNTHETIC DEMO] New STEM academic building with labs and collaborative learning.",
   },
@@ -54,7 +54,7 @@ export const DEMO_PROJECT_LIBRARY = [
     squareFootage: 72000,
     disciplines: ["architecture", "civil"],
     relevanceTags: ["civic", "renovation", "accessibility"],
-    coverImageUrl: "/demo/projects/civic-campus.jpg",
+    coverImageUrl: "/images/demo-projects/boulder-civic-campus.jpg",
     scopeSummary:
       "[SYNTHETIC DEMO] Phased civic campus renovation with accessibility upgrades.",
   },
@@ -72,7 +72,7 @@ export const DEMO_PROJECT_LIBRARY = [
     squareFootage: 120000,
     disciplines: ["architecture", "structural"],
     relevanceTags: ["usace", "federal", "headquarters", "renovation"],
-    coverImageUrl: "/demo/projects/usace-hq.jpg",
+    coverImageUrl: "/images/demo-projects/usace-district-hq.jpg",
     scopeSummary:
       "[SYNTHETIC DEMO] District headquarters renovation for USACE operations.",
   },
@@ -90,7 +90,7 @@ export const DEMO_PROJECT_LIBRARY = [
     squareFootage: 185000,
     disciplines: ["architecture", "civil", "mep"],
     relevanceTags: ["aviation", "terminal", "airport"],
-    coverImageUrl: "/demo/projects/airport.jpg",
+    coverImageUrl: "/images/demo-projects/airport-concourse.jpg",
     scopeSummary:
       "[SYNTHETIC DEMO] Concourse expansion with passenger processing and utilities.",
   },
@@ -108,7 +108,7 @@ export const DEMO_PROJECT_LIBRARY = [
     squareFootage: 88000,
     disciplines: ["architecture", "structural", "security"],
     relevanceTags: ["gsa", "courthouse", "justice", "brooks act"],
-    coverImageUrl: "/demo/projects/courthouse.jpg",
+    coverImageUrl: "/images/demo-projects/federal-courthouse.jpg",
     scopeSummary:
       "[SYNTHETIC DEMO] Courthouse annex programming and design under Brooks Act QBS.",
   },
@@ -126,7 +126,7 @@ export const DEMO_PROJECT_LIBRARY = [
     squareFootage: 62000,
     disciplines: ["architecture", "mep", "lab planning"],
     relevanceTags: ["laboratory", "nist", "vibration", "research"],
-    coverImageUrl: "/demo/projects/lab-renovation.jpg",
+    coverImageUrl: "/images/demo-projects/nist-lab-wing.jpg",
     scopeSummary:
       "[SYNTHETIC DEMO] Laboratory wing modernization with vibration-sensitive suites.",
   },
@@ -144,7 +144,7 @@ export const DEMO_PROJECT_LIBRARY = [
     squareFootage: 240000,
     disciplines: ["architecture", "civil", "mep"],
     relevanceTags: ["barracks", "military", "housing"],
-    coverImageUrl: "/demo/projects/barracks.jpg",
+    coverImageUrl: "/images/demo-projects/fort-carson-barracks.jpg",
     scopeSummary:
       "[SYNTHETIC DEMO] Unaccompanied enlisted housing design package.",
   },
@@ -162,7 +162,7 @@ export const DEMO_PROJECT_LIBRARY = [
     squareFootage: null as number | null,
     disciplines: ["civil", "electrical", "utilities"],
     relevanceTags: ["navfac", "utilities", "electrical", "water"],
-    coverImageUrl: "/demo/projects/utilities.jpg",
+    coverImageUrl: "/images/demo-projects/nas-jacksonville-utilities.jpg",
     scopeSummary:
       "[SYNTHETIC DEMO] Base utilities design for electrical and water systems.",
   },
@@ -180,7 +180,7 @@ export const DEMO_PROJECT_LIBRARY = [
     squareFootage: 45000,
     disciplines: ["architecture", "structural"],
     relevanceTags: ["museum", "cultural", "gallery"],
-    coverImageUrl: "/demo/projects/museum.jpg",
+    coverImageUrl: "/images/demo-projects/regional-history-museum.jpg",
     scopeSummary:
       "[SYNTHETIC DEMO] Museum expansion with gallery and education wing.",
   },
