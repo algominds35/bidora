@@ -125,6 +125,20 @@ export default async function IntegrationsPage() {
         </Link>
       </div>
 
+      {neonConfigured() && !neonOk ? (
+        <div
+          className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-[13px] text-rose-950"
+          role="alert"
+        >
+          <strong>Neon login failed.</strong> {neonDetail}. Replace{" "}
+          <code className="text-[12px]">DATABASE_URL</code> in Vercel with a fresh{" "}
+          <strong>pooled</strong> URI from Neon (full string, no quotes), set{" "}
+          <code className="text-[12px]">DATABASE_DRIVER=postgres</code>, then
+          Redeploy Production. “DATABASE_URL configured” only means the URL is
+          present — not that the password works.
+        </div>
+      ) : null}
+
       <Card>
         <CardHeader>
           <CardTitle className="text-base">Production readiness</CardTitle>
