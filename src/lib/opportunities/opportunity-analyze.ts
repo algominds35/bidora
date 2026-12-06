@@ -10,7 +10,13 @@ import { createHash } from "crypto";
 import { and, asc, eq } from "drizzle-orm";
 import { nanoid } from "nanoid";
 import { db } from "@/lib/db";
-import { jobs, opportunities, opportunityRequirements } from "@/lib/db/schema";
+import {
+  documentChunks,
+  documents,
+  jobs,
+  opportunities,
+  opportunityRequirements,
+} from "@/lib/db/schema";
 import {
   extractRequirementsHeuristic,
   extractRequirementsOpenAI,
@@ -131,7 +137,33 @@ export async function processOpportunityAnalyzeJob(
       .get();
     if (!row) throw new Error("opportunity not found");
 
-    const text = opportunityText(row);
+    // Prefer parsed solicitation document chunks when present.
+    let text = opportunityText(row);
+    const docs = db
+      .select()
+      .from(documents)
+      .where(
+        and(
+          eq(documents.orgId, job.orgId),
+          eq(documents.opportunityId, row.id),
+        ),
+      )
+      .all()
+      .filter((d) => d.parseStatus === "ready");
+    if (docs.length > 0) {
+      const docIds = new Set(docs.map((d) => d.id));
+      const chunks = db
+        .select()
+        .from(documentChunks)
+        .where(eq(documentChunks.orgId, job.orgId))
+        .all()
+        .filter((c) => docIds.has(c.documentId));
+      const joined = chunks
+        .map((c) => c.text)
+        .join("\n")
+        .slice(0, 24_000);
+      if (joined.length > 80) text = joined;
+    }
     const hash = contentHash(text);
 
     const prior = db

@@ -56,9 +56,9 @@ export function IntelligenceAnalysisPanel({
         <EnsureIntelligenceButton opportunityId={opp.id} />
       </div>
 
-      <div className="grid gap-4 xl:grid-cols-[minmax(0,1.05fr)_minmax(0,1fr)]">
-        {/* Source pane */}
-        <section className="flex min-h-[28rem] flex-col overflow-hidden rounded-xl border border-[var(--border)] bg-[var(--surface)]">
+      {/* Sticky source pane stays visible while analysis scrolls */}
+      <div className="grid gap-4 xl:grid-cols-[minmax(0,1.05fr)_minmax(0,1fr)] xl:items-start">
+        <section className="flex min-h-[28rem] flex-col overflow-hidden rounded-xl border border-[var(--border)] bg-[var(--surface)] xl:sticky xl:top-4 xl:max-h-[calc(100vh-6rem)]">
           <div className="flex flex-wrap items-center gap-2 border-b border-[var(--border)] px-3 py-2">
             <select
               className="max-w-full flex-1 truncate rounded-md border border-[var(--border)] bg-white px-2 py-1.5 text-[12px]"
@@ -102,11 +102,14 @@ export function IntelligenceAnalysisPanel({
                 Open source notice
               </a>
             ) : null}
+            <p className="text-[11px] text-[var(--muted)]">
+              Manual upload remains available on the opportunity Documents tab
+              when automatic retrieval is unavailable.
+            </p>
           </div>
         </section>
 
-        {/* Structured intelligence */}
-        <section className="space-y-4">
+        <section className="min-h-0 space-y-4">
           <div className="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-3">
             <h3 className="text-[13px] font-semibold text-[var(--charcoal)]">
               Opportunity overview
@@ -162,7 +165,7 @@ export function IntelligenceAnalysisPanel({
                   ? `${snapshot.scorecards.mandatoryMet}/${snapshot.scorecards.mandatoryTotal}`
                   : "—"
               }
-              hint="From eligibility / KO requirements"
+              hint="Solicitation-specific KO / mandatory only"
             />
             <ScoreCard
               label="Matching projects"
@@ -211,7 +214,7 @@ export function IntelligenceAnalysisPanel({
                     </tr>
                   </thead>
                   <tbody>
-                    {snapshot.requirements.slice(0, 12).map((r) => (
+                    {snapshot.requirements.slice(0, 16).map((r) => (
                       <tr key={r.id} className="border-b border-[var(--border)]/70">
                         <td className="py-2 pr-2 align-top">
                           <div className="font-medium text-[var(--charcoal)]">
@@ -309,15 +312,30 @@ export function IntelligenceAnalysisPanel({
             </div>
           </div>
 
-          <div className="rounded-xl border border-rose-200/80 bg-rose-50/50 p-3">
-            <h3 className="text-[13px] font-semibold text-rose-950">
-              Missing evidence / risks
+          <div className="rounded-xl border border-amber-200/80 bg-amber-50/50 p-3">
+            <h3 className="text-[13px] font-semibold text-amber-950">
+              Missing evidence
             </h3>
-            <ul className="mt-2 list-disc space-y-1 pl-4 text-[12px] text-rose-950/90">
-              {snapshot.missingEvidence.map((m) => (
+            <ul className="mt-2 list-disc space-y-1 pl-4 text-[12px] text-amber-950/90">
+              {(snapshot.missingEvidence.length
+                ? snapshot.missingEvidence
+                : ["No missing-evidence gaps listed."]
+              ).map((m) => (
                 <li key={m}>{m}</li>
               ))}
             </ul>
+            {snapshot.hardBlockers && snapshot.hardBlockers.length > 0 ? (
+              <>
+                <h3 className="mt-3 text-[13px] font-semibold text-rose-950">
+                  Hard blockers
+                </h3>
+                <ul className="mt-2 list-disc space-y-1 pl-4 text-[12px] text-rose-950/90">
+                  {snapshot.hardBlockers.map((m) => (
+                    <li key={m}>{m}</li>
+                  ))}
+                </ul>
+              </>
+            ) : null}
           </div>
 
           <div className="rounded-xl border border-[var(--border)] bg-[var(--cloud)] px-3 py-2 text-[11px] text-[var(--muted)]">
@@ -339,8 +357,27 @@ export function IntelligenceAnalysisPanel({
                 </Button>
               </form>
             )}
+            {snapshot.applicationId ? (
+              <>
+                <Link href={`/packages/${snapshot.applicationId}?tab=compliance`}>
+                  <Button size="sm" variant="outline">
+                    Compliance review
+                  </Button>
+                </Link>
+                <Link href={`/packages/${snapshot.applicationId}?tab=export`}>
+                  <Button size="sm" variant="outline">
+                    Export package
+                  </Button>
+                </Link>
+              </>
+            ) : null}
             {snapshot.nextActions
-              .filter((a) => a.label !== "Prepare SF 330")
+              .filter(
+                (a) =>
+                  a.label !== "Prepare SF 330" &&
+                  a.label !== "Compliance review" &&
+                  a.label !== "Export package",
+              )
               .slice(0, 4)
               .map((a) => (
                 <Link key={a.href + a.label} href={a.href}>

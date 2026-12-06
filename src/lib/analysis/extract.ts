@@ -23,6 +23,10 @@ const SUBMIT_RE =
   /\b(submit|due date|response deadline|page limit|volume\s*[ivx0-9]+|sf[\s-]?330)\b/i;
 const SET_ASIDE_RE =
   /\b(set[- ]aside|small business|sdvosb|wosb|hubzone|8\(a\)|dbE|WBE)\b/i;
+const SCOPE_RE =
+  /\b(a\/e|architect|engineering|design services|proposed design|structural|hvac|modernization|renovation|capacity|facilities management|professional services)\b/i;
+const REGISTRATION_RE =
+  /\b(sam\.gov|unique entity|uei|cage code|active registration)\b/i;
 
 function pushUnique(
   out: ExtractedRequirement[],
@@ -40,9 +44,10 @@ function pushUnique(
  * Confidence stays ≤ 0.55 so UI never presents these as model-grade.
  */
 export function extractRequirementsHeuristic(text: string): ExtractedRequirement[] {
+  // Split on newlines and sentence boundaries so dense CSV descriptions still yield spans.
   const lines = text
     .replace(/\r\n/g, "\n")
-    .split("\n")
+    .split(/\n|(?<=[.!?])\s+(?=[A-Z("])/)
     .map((l) => l.replace(/\s+/g, " ").trim())
     .filter((l) => l.length >= 24 && l.length < 420);
 
@@ -97,6 +102,26 @@ export function extractRequirementsHeuristic(text: string): ExtractedRequirement
         isKnockout: false,
         citationText: line.slice(0, 240),
         confidence: 0.38,
+      });
+    }
+    if (REGISTRATION_RE.test(line)) {
+      pushUnique(out, {
+        category: "eligibility",
+        label: line.slice(0, 90),
+        detail: line,
+        isKnockout: KO_RE.test(line),
+        citationText: line.slice(0, 240),
+        confidence: 0.4,
+      });
+    }
+    if (SCOPE_RE.test(line)) {
+      pushUnique(out, {
+        category: "scope",
+        label: line.slice(0, 90),
+        detail: line,
+        isKnockout: KO_RE.test(line),
+        citationText: line.slice(0, 240),
+        confidence: 0.36,
       });
     }
     if (

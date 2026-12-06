@@ -102,7 +102,16 @@ export async function createApplicationFromOpportunity(
     })
     .run();
 
-  // Auto-select top verified projects/employees by completeness / review
+  // Prefer Assistant match-run recommendations; fall back to verified completeness.
+  const { latestMatchRun } = await import("@/lib/queries/library");
+  const match = latestMatchRun(session.orgId!, opportunityId);
+  const matchedProjectIds = (match?.projectMatches || [])
+    .map((p) => p.projectId)
+    .slice(0, 5);
+  const matchedEmployeeIds = (match?.employeeMatches || [])
+    .map((e) => e.employeeId)
+    .slice(0, 5);
+
   const verifiedProjects = db
     .select()
     .from(projects)
@@ -128,11 +137,20 @@ export async function createApplicationFromOpportunity(
     .filter((e) => !e.archivedAt)
     .slice(0, 5);
 
+  const projectIds =
+    matchedProjectIds.length > 0
+      ? matchedProjectIds
+      : verifiedProjects.map((p) => p.id);
+  const employeeIds =
+    matchedEmployeeIds.length > 0
+      ? matchedEmployeeIds
+      : verifiedEmployees.map((e) => e.id);
+
   populateApplicationFromLibrary({
     applicationId: id,
     orgId: session.orgId!,
-    projectIds: verifiedProjects.map((p) => p.id),
-    employeeIds: verifiedEmployees.map((e) => e.id),
+    projectIds,
+    employeeIds,
   });
   persistComplianceChecks(id, session.orgId!);
 

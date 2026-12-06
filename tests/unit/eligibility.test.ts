@@ -31,22 +31,24 @@ describe("evaluateEligibility", () => {
   it("recommends Go when mandatory firm evidence is present", () => {
     const result = evaluateEligibility(baseOrg, baseOpp);
     expect(result.mandatoryFailures).toEqual([]);
+    expect(result.missingEvidence).toEqual([]);
     expect(result.canRecommendGo).toBe(true);
     expect(result.criteria.some((c) => c.key === "uei" && c.status === "satisfied")).toBe(
       true,
     );
   });
 
-  it("lists mandatory failure when UEI is missing", () => {
+  it("treats missing UEI as missing evidence, not an automatic fail", () => {
     const result = evaluateEligibility({ ...baseOrg, uei: null }, baseOpp);
-    expect(result.canRecommendGo).toBe(false);
-    expect(result.mandatoryFailures.map((f) => f.key)).toContain("uei");
+    expect(result.missingEvidence.map((f) => f.key)).toContain("uei");
+    expect(result.mandatoryFailures.map((f) => f.key)).not.toContain("uei");
     expect(
-      result.mandatoryFailures.find((f) => f.key === "uei")?.status,
+      result.missingEvidence.find((f) => f.key === "uei")?.status,
     ).toBe("missing_evidence");
+    expect(result.canRecommendGo).toBe(true);
   });
 
-  it("fails mandatory SAM when inactive", () => {
+  it("fails hard when SAM is inactive", () => {
     const result = evaluateEligibility(
       { ...baseOrg, samRegistrationStatus: "inactive" },
       baseOpp,
@@ -55,6 +57,28 @@ describe("evaluateEligibility", () => {
     expect(result.mandatoryFailures.some((f) => f.key.includes("sam"))).toBe(
       true,
     );
+  });
+
+  it("separates federal readiness from solicitation-specific lanes", () => {
+    const result = evaluateEligibility(baseOrg, {
+      ...baseOpp,
+      setAside: "Small Business Set Aside",
+      requirements: [
+        {
+          category: "registration",
+          label: "Active SAM registration",
+          detail: "Must be active",
+          isKnockout: true,
+        },
+      ],
+    });
+    expect(result.federalReadiness.some((c) => c.key === "uei")).toBe(true);
+    expect(
+      result.solicitationSpecific.some((c) =>
+        c.label.toLowerCase().includes("active sam"),
+      ),
+    ).toBe(true);
+    expect(result.canRecommendGo).toBe(false); // open KO review
   });
 
   it("surfaces knockout requirement without burying it", () => {
@@ -74,5 +98,6 @@ describe("evaluateEligibility", () => {
     );
     expect(knockout).toBeTruthy();
     expect(knockout?.category).toBe("mandatory");
+    expect(knockout?.lane).toBe("solicitation_specific");
   });
 });

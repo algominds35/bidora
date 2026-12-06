@@ -24,7 +24,12 @@ export function EnsureIntelligenceButton({
         onClick={() => {
           startTransition(async () => {
             const res = await ensureOpportunityIntelligence(opportunityId);
-            setNote(res.message);
+            const parts = [res.message];
+            if (res.attachmentNote) parts.push(res.attachmentNote);
+            if (res.attachmentsDownloaded > 0) {
+              parts.push(`${res.attachmentsDownloaded} attachment(s) fetched`);
+            }
+            setNote(parts.join(" · "));
             router.refresh();
           });
         }}
