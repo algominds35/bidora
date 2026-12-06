@@ -2,9 +2,12 @@
  * Durable opportunities read/write on Neon when DATABASE_DRIVER=postgres.
  * Keeps Discover + SAM sync shared across Vercel instances (unlike /tmp SQLite).
  */
+import { and, eq } from "drizzle-orm";
 import { neon } from "@neondatabase/serverless";
 import { nanoid } from "nanoid";
 import type { NormalizedOpportunity } from "@/lib/integrations/procurement/types";
+import { db } from "@/lib/db";
+import { opportunities, opportunitySources, orgs } from "@/lib/db/schema";
 import { ensureNeonSchema, neonConfigured } from "./neon";
 import { resolveWorkingPostgresUrl } from "./postgres-url";
 
@@ -398,6 +401,114 @@ export type SqliteOpportunityMirror = {
   savedAt: string | null;
   ownerMemberId: string | null;
 };
+
+/** Fetch one Neon opportunity by id for this org. */
+export async function getNeonOpportunityById(
+  orgId: string,
+  opportunityId: string,
+): Promise<NeonOpportunityRow | null> {
+  const sql = await sqlClient();
+  const rows = await sql`
+    select * from opportunities
+    where org_id = ${orgId} and id = ${opportunityId}
+    limit 1
+  `;
+  const row = (rows as Record<string, unknown>[])[0];
+  return row ? mapRow(row) : null;
+}
+
+/**
+ * Mirror a Neon opportunity into this instance's SQLite so Assistant /
+ * analysis engines (still SQLite-backed) can see Pipeline saves.
+ */
+export async function mirrorNeonOpportunityToSqlite(
+  orgId: string,
+  opportunityId: string,
+): Promise<boolean> {
+  const existing = db
+    .select({ id: opportunities.id })
+    .from(opportunities)
+    .where(
+      and(eq(opportunities.id, opportunityId), eq(opportunities.orgId, orgId)),
+    )
+    .get();
+  if (existing) return true;
+
+  const neonRow = await getNeonOpportunityById(orgId, opportunityId);
+  if (!neonRow) return false;
+
+  // Ensure FK targets exist on this SQLite instance.
+  const org = db.select().from(orgs).where(eq(orgs.id, orgId)).get();
+  if (!org) {
+    db.insert(orgs)
+      .values({
+        id: orgId,
+        name: "Workspace",
+        slug: `org-${orgId.slice(0, 8)}`,
+        planStatus: "trialing",
+        isDemo: false,
+      })
+      .run();
+  }
+  try {
+    db.insert(opportunitySources)
+      .values({ id: "sam_gov", name: "SAM.gov", baseUrl: "https://sam.gov" })
+      .run();
+  } catch {
+    /* exists */
+  }
+  try {
+    db.insert(opportunitySources)
+      .values({ id: "manual", name: "Manual / Invited", baseUrl: null })
+      .run();
+  } catch {
+    /* exists */
+  }
+
+  const byExt = db
+    .select()
+    .from(opportunities)
+    .where(
+      and(
+        eq(opportunities.orgId, orgId),
+        eq(opportunities.sourceId, neonRow.sourceId),
+        eq(opportunities.externalId, neonRow.externalId),
+      ),
+    )
+    .get();
+  if (byExt) return true;
+
+  db.insert(opportunities)
+    .values({
+      id: neonRow.id,
+      orgId: neonRow.orgId,
+      sourceId: neonRow.sourceId || "sam_gov",
+      externalId: neonRow.externalId,
+      title: neonRow.title,
+      agency: neonRow.agency,
+      location: neonRow.location,
+      postedAt: neonRow.postedAt,
+      dueAt: neonRow.dueAt,
+      naics: neonRow.naics,
+      psc: neonRow.psc,
+      setAside: neonRow.setAside,
+      estimatedValue: neonRow.estimatedValue,
+      summary: neonRow.summary,
+      stage: neonRow.stage || "new",
+      ownerMemberId: neonRow.ownerMemberId,
+      fitScore: neonRow.fitScore,
+      noticeType: neonRow.noticeType,
+      solicitationNumber: neonRow.solicitationNumber,
+      sourceUrl: neonRow.sourceUrl,
+      isSynthetic: neonRow.isSynthetic,
+      dismissedAt: neonRow.dismissedAt,
+      savedAt: neonRow.savedAt,
+      createdAt: neonRow.createdAt,
+      updatedAt: neonRow.updatedAt,
+    })
+    .run();
+  return true;
+}
 
 /**
  * Copy SQLite instance rows into Neon when durable DB is empty for this org.

@@ -8,11 +8,9 @@ import { AssistantChat } from "@/components/assistant/chat-form";
 import { IntelligenceAnalysisPanel } from "@/components/intelligence/analysis-panel";
 import { getBidoraIntelligenceSnapshot } from "@/lib/analysis/intelligence-snapshot";
 import { ensureOpportunityIntelligence } from "@/lib/analysis/intelligence-actions";
+import { listPipelineOpportunitiesDurable } from "@/lib/queries/opportunities";
 import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
-import { db } from "@/lib/db";
-import { opportunities } from "@/lib/db/schema";
-import { desc, eq } from "drizzle-orm";
 
 async function AssistantBody({
   opportunityId,
@@ -26,32 +24,41 @@ async function AssistantBody({
   const session = await getSession();
   if (!session?.orgId) redirect("/onboarding");
 
-  const opps = db
-    .select({
-      id: opportunities.id,
-      title: opportunities.title,
-      stage: opportunities.stage,
-      savedAt: opportunities.savedAt,
-    })
-    .from(opportunities)
-    .where(eq(opportunities.orgId, session.orgId))
-    .orderBy(desc(opportunities.updatedAt))
-    .all()
-    .filter((o) => o.stage !== "new" || o.savedAt)
-    .slice(0, 60);
+  // Prefer Neon Pipeline pursuits so Assistant sees Discover Saves across instances.
+  const pipeline = await listPipelineOpportunitiesDurable(session.orgId);
+  let opps = pipeline.slice(0, 60).map((o) => ({
+    id: o.id,
+    title: o.title,
+  }));
 
-  const scopedId =
-    opportunityId ||
-    opps[0]?.id ||
-    db
-      .select({ id: opportunities.id })
-      .from(opportunities)
-      .where(eq(opportunities.orgId, session.orgId))
-      .orderBy(desc(opportunities.updatedAt))
-      .all()[0]?.id ||
-    null;
+  // If nothing saved yet, still offer recent Neon notices so the picker isn't empty.
+  if (opps.length === 0) {
+    const { neonOpportunitiesEnabled, listNeonOpportunitiesPageForOrg } =
+      await import("@/lib/db/neon-opportunities");
+    if (neonOpportunitiesEnabled()) {
+      try {
+        const page = await listNeonOpportunitiesPageForOrg(session.orgId, {
+          limit: 40,
+          offset: 0,
+          source: "live",
+        });
+        opps = page.rows.map((r) => ({ id: r.id, title: r.title }));
+      } catch {
+        /* keep empty */
+      }
+    }
+  }
+
+  const scopedId = opportunityId || opps[0]?.id || null;
 
   if (scopedId) {
+    const { mirrorNeonOpportunityToSqlite, neonOpportunitiesEnabled } =
+      await import("@/lib/db/neon-opportunities");
+    if (neonOpportunitiesEnabled()) {
+      await mirrorNeonOpportunityToSqlite(session.orgId, scopedId).catch(
+        () => false,
+      );
+    }
     await ensureOpportunityIntelligence(scopedId).catch(() => null);
   }
 
@@ -69,12 +76,7 @@ async function AssistantBody({
       }))
     : [];
 
-  const chatOpps = db
-    .select({ id: opportunities.id, title: opportunities.title })
-    .from(opportunities)
-    .where(eq(opportunities.orgId, session.orgId))
-    .all()
-    .slice(0, 40);
+  const chatOpps = opps.slice(0, 40);
 
   return (
     <div className="space-y-5 animate-fade-up">
@@ -178,16 +180,31 @@ async function AssistantBody({
         <IntelligenceAnalysisPanel snapshot={snapshot} showChatLink />
       ) : (
         <div className="rounded-xl border border-[var(--border)] bg-[var(--surface)] px-4 py-8 text-center text-[13px] text-[var(--muted)]">
-          Save an opportunity from Discover, then open Assistant to run
-          structured analysis automatically.
-          <div className="mt-3">
-            <Link
-              href="/opportunities/discover"
-              className="text-[var(--forest)] underline"
-            >
-              Open Discover
-            </Link>
-          </div>
+          {opps.length > 0 ? (
+            <>
+              Pick an opportunity above and click <strong>Open</strong>.
+            </>
+          ) : (
+            <>
+              No saved pursuits found yet. Open Discover → Save a notice (or
+              move one to Triage), then return here.
+              <div className="mt-3">
+                <Link
+                  href="/opportunities/discover"
+                  className="text-[var(--forest)] underline"
+                >
+                  Open Discover
+                </Link>
+                {" · "}
+                <Link
+                  href="/opportunities"
+                  className="text-[var(--forest)] underline"
+                >
+                  Open Pipeline
+                </Link>
+              </div>
+            </>
+          )}
         </div>
       )}
     </div>
