@@ -6,6 +6,7 @@ import { neon } from "@neondatabase/serverless";
 import { nanoid } from "nanoid";
 import type { NormalizedOpportunity } from "@/lib/integrations/procurement/types";
 import { ensureNeonSchema, neonConfigured } from "./neon";
+import { resolveWorkingPostgresUrl } from "./postgres-url";
 
 export type NeonOpportunityRow = {
   id: string;
@@ -35,25 +36,18 @@ export type NeonOpportunityRow = {
   updatedAt: string;
 };
 
-function postgresUrl(): string | null {
-  const url = process.env.DATABASE_URL?.trim() || "";
-  if (url.startsWith("postgres://") || url.startsWith("postgresql://")) {
-    return url;
-  }
-  return null;
-}
-
 /**
  * Prefer Neon for opportunity Sync/Discover/Save/Pipeline whenever a Postgres
- * DATABASE_URL is set. Do not require DATABASE_DRIVER — forgetting that flag
- * was leaving Discover on one /tmp SQLite instance and Pipeline on another.
+ * DATABASE_URL (or Neon integration fallback) is set. Do not require
+ * DATABASE_DRIVER — forgetting that flag was leaving Discover on one /tmp
+ * SQLite instance and Pipeline on another.
  */
 export function neonOpportunitiesEnabled(): boolean {
   return neonConfigured();
 }
 
-function sqlClient() {
-  const url = postgresUrl();
+async function sqlClient() {
+  const url = await resolveWorkingPostgresUrl();
   if (!url) throw new Error("DATABASE_URL missing for Neon opportunities");
   return neon(url);
 }
@@ -100,7 +94,7 @@ export async function ensureNeonOrgScaffold(input: {
   const schema = await ensureNeonSchema();
   if (!schema.ok) throw new Error(schema.detail);
 
-  const sql = sqlClient();
+  const sql = await sqlClient();
   const name = input.orgName || "Workspace";
   const slug = input.orgSlug || `org-${input.orgId.slice(0, 8)}`;
 
@@ -124,7 +118,7 @@ export async function ensureNeonOrgScaffold(input: {
 export async function listNeonOpportunitiesForOrg(
   orgId: string,
 ): Promise<NeonOpportunityRow[]> {
-  const sql = sqlClient();
+  const sql = await sqlClient();
   const rows = await sql`
     select *
     from opportunities
@@ -148,7 +142,7 @@ export async function listNeonOpportunitiesPageForOrg(
   orgId: string,
   opts: NeonListPageOptions = {},
 ): Promise<{ rows: NeonOpportunityRow[]; total: number }> {
-  const sql = sqlClient();
+  const sql = await sqlClient();
   const limit = Math.min(Math.max(opts.limit ?? DISCOVER_PAGE_SIZE, 1), 100);
   const offset = Math.max(opts.offset ?? 0, 0);
 
@@ -198,7 +192,7 @@ export async function listNeonOpportunitiesPageForOrg(
 export async function countNeonOpportunitiesForOrg(
   orgId: string,
 ): Promise<{ total: number; live: number; synthetic: number }> {
-  const sql = sqlClient();
+  const sql = await sqlClient();
   const rows = await sql`
     select
       count(*)::int as total,
@@ -224,7 +218,7 @@ export async function upsertNeonOpportunityForOrg(
   item: NormalizedOpportunity,
   opts?: { stage?: string },
 ): Promise<{ id: string; created: boolean; duplicate: boolean }> {
-  const sql = sqlClient();
+  const sql = await sqlClient();
   const now = new Date().toISOString();
   const stage = opts?.stage || "new";
   const naics = JSON.stringify(item.naics ?? []);
@@ -293,7 +287,7 @@ export async function saveNeonOpportunityToPipeline(
   opportunityId: string,
   opts: { stage: string; ownerMemberId: string | null },
 ): Promise<boolean> {
-  const sql = sqlClient();
+  const sql = await sqlClient();
   const now = new Date().toISOString();
   const updated = await sql`
     update opportunities set
@@ -353,7 +347,7 @@ export async function dismissNeonOpportunity(
   orgId: string,
   opportunityId: string,
 ): Promise<boolean> {
-  const sql = sqlClient();
+  const sql = await sqlClient();
   const now = new Date().toISOString();
   const updated = await sql`
     update opportunities set
@@ -370,7 +364,7 @@ export async function updateNeonOpportunityStage(
   opportunityId: string,
   stage: string,
 ): Promise<boolean> {
-  const sql = sqlClient();
+  const sql = await sqlClient();
   const now = new Date().toISOString();
   const updated = await sql`
     update opportunities set
@@ -421,7 +415,7 @@ export async function promoteSqliteOpportunitiesToNeon(
     orgSlug: orgMeta?.orgSlug,
   });
 
-  const sql = sqlClient();
+  const sql = await sqlClient();
   let promoted = 0;
   for (const row of rows) {
     if (!row.externalId) continue;

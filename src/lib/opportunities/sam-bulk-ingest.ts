@@ -177,8 +177,9 @@ export async function listNeonOrgIdsForSync(): Promise<
   );
   if (!neonOpportunitiesEnabled()) return [];
   const { neon } = await import("@neondatabase/serverless");
-  const url = process.env.DATABASE_URL?.trim() || "";
-  if (!url.startsWith("postgres")) return [];
+  const { resolveWorkingPostgresUrl } = await import("@/lib/db/postgres-url");
+  const url = await resolveWorkingPostgresUrl();
+  if (!url) return [];
   const sql = neon(url);
   const rows = await sql`select id, name, slug from orgs order by created_at asc nulls last limit 200`;
   return (rows as { id: string; name: string; slug: string }[]).map((r) => ({

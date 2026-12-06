@@ -2,6 +2,7 @@
  * Production readiness checks for auth + database.
  * Never logs secret values — only presence / shape.
  */
+import { neonConfigured } from "@/lib/db/neon";
 
 export type ProductionGate = {
   ok: boolean;
@@ -54,15 +55,12 @@ export function evaluateProductionGates(): ProductionGate {
   });
 
   const driver = (process.env.DATABASE_DRIVER || "sqlite").toLowerCase();
-  const dbUrl = process.env.DATABASE_URL?.trim() || "";
-  const durableDb =
-    driver === "postgres" &&
-    (dbUrl.startsWith("postgres://") || dbUrl.startsWith("postgresql://"));
+  const durableDb = driver === "postgres" && neonConfigured();
   checks.push({
     id: "database",
     ok: !prod || durableDb,
     detail: durableDb
-      ? "Postgres DATABASE_URL is set (format ok) — confirm Neon row says Reachable; wrong password still breaks Pipeline"
+      ? "Postgres URL configured (DATABASE_URL or Neon integration vars) — confirm Neon row says Reachable"
       : prod
         ? "Production still on SQLite/tmp — configure DATABASE_DRIVER=postgres + DATABASE_URL for durable multi-instance data"
         : `Local driver=${driver || "sqlite"}`,
