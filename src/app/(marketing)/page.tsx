@@ -1,11 +1,14 @@
+import Image from "next/image";
 import Link from "next/link";
 import { BidoraLogo } from "@/components/brand/logo";
 import { Button } from "@/components/ui/button";
+import { UsFlag } from "@/components/ui/us-flag";
 import { enterDemoWorkspace } from "@/lib/auth/actions";
 import { BRAND } from "@/lib/constants";
 import { PLANS } from "@/lib/billing/plans";
 import { RoiCalculator } from "@/components/marketing/roi-calculator";
 import { DemoRequestForm } from "@/components/marketing/demo-request-form";
+import { HeroProductPreview } from "@/components/marketing/hero-product-preview";
 
 const PILLARS = [
   {
@@ -31,125 +34,202 @@ const PILLARS = [
   },
 ] as const;
 
+const HERO_FEATURES = [
+  {
+    title: "Discover more",
+    subtitle: "opportunities",
+    icon: (
+      <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="1.6">
+        <circle cx="12" cy="12" r="7" />
+        <circle cx="12" cy="12" r="3" />
+        <path d="M12 2v2M12 20v2M2 12h2M20 12h2" />
+      </svg>
+    ),
+  },
+  {
+    title: "Qualify faster",
+    subtitle: "with your expertise",
+    icon: (
+      <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="1.6">
+        <rect x="4" y="4" width="10" height="10" rx="1.5" />
+        <rect x="10" y="10" width="10" height="10" rx="1.5" />
+      </svg>
+    ),
+  },
+  {
+    title: "Prepare applications",
+    subtitle: "with confidence",
+    icon: (
+      <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="1.6">
+        <path d="M7 3h7l4 4v14a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1z" />
+        <path d="M14 3v4h4M9 13l2 2 4-4" />
+      </svg>
+    ),
+  },
+] as const;
+
+function HeroCopy({
+  compact = false,
+}: {
+  compact?: boolean;
+}) {
+  return (
+    <div className={compact ? "max-w-xl" : "max-w-xl"}>
+      <div className="inline-flex max-w-full items-center gap-2 rounded-full border border-white/20 bg-black/15 px-3 py-1.5">
+        <UsFlag className="h-3 w-[18px] shrink-0" />
+        <span className="text-[10px] font-semibold uppercase tracking-[0.08em] text-white/90">
+          AI procurement software for architecture &amp; engineering firms
+        </span>
+      </div>
+
+      <h1 className="mt-6 font-display text-[clamp(2.1rem,4.4vw,3.55rem)] font-semibold leading-[1.05] tracking-tight">
+        <span className="text-white">Win more government contracts.</span>{" "}
+        <span className="text-[#b8f0c8]">Spend less time bidding.</span>
+      </h1>
+
+      <p className="mt-5 max-w-lg text-[15px] leading-relaxed text-white/80 md:text-[16px]">
+        Bidora finds the right government contracts, evaluates your firm&apos;s
+        qualifications and automates the preparation of your applications — all
+        in one intelligent procurement platform for American architecture and
+        engineering firms.
+      </p>
+
+      <div className="mt-8 flex flex-wrap items-center gap-3">
+        <a href="#demo">
+          <Button
+            size="lg"
+            className="h-11 rounded-md bg-[#b8f0c8] px-5 text-[14px] font-semibold text-[#12382d] hover:bg-white"
+          >
+            Book your personal demo
+          </Button>
+        </a>
+        <form action={enterDemoWorkspace}>
+          <Button
+            type="submit"
+            size="lg"
+            className="h-11 rounded-md border border-white/35 bg-transparent px-5 text-[14px] font-medium text-white hover:bg-white/10"
+          >
+            Explore the product
+          </Button>
+        </form>
+      </div>
+
+      <div className="mt-12 grid gap-6 sm:grid-cols-3">
+        {HERO_FEATURES.map((f) => (
+          <div key={f.title} className="flex items-start gap-3">
+            <span className="mt-0.5 text-white/85">{f.icon}</span>
+            <div>
+              <p className="text-[13px] font-semibold text-white">{f.title}</p>
+              <p className="text-[12px] text-white/60">{f.subtitle}</p>
+            </div>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
 export default function MarketingHomePage() {
   return (
     <div className="relative min-h-screen overflow-x-hidden bg-[var(--cloud)]">
-      <header className="absolute inset-x-0 top-0 z-20">
-        <div className="mx-auto flex max-w-6xl items-center justify-between px-6 py-5">
-          <BidoraLogo size="md" tone="onDark" />
-          <nav className="hidden items-center gap-7 text-[13px] text-white/75 md:flex">
-            <a href="#pillars" className="hover:text-white">
-              Product
-            </a>
-            <a href="#intelligence" className="hover:text-white">
-              Intelligence
-            </a>
-            <a href="#demo" className="hover:text-white">
-              Demo
-            </a>
-            <a href="#pricing" className="hover:text-white">
-              Pricing
-            </a>
-          </nav>
-          <div className="flex items-center gap-3">
+      <main>
+        {/* Desktop: approved mockup art as first land (pixel match) */}
+        <section className="relative hidden bg-[#12382d] lg:block">
+          <div className="relative mx-auto max-w-[1440px]">
+            <Image
+              src="/marketing/landing-hero-mockup.png"
+              alt="Bidora — Win more government contracts. Spend less time bidding."
+              width={1920}
+              height={1080}
+              priority
+              className="h-auto w-full"
+            />
+            {/* Interactive overlays on mockup hotspots */}
+            <a
+              href="#pillars"
+              className="absolute left-[38%] top-[4.5%] h-[3.5%] w-[6%] opacity-0"
+              aria-label="Product"
+            />
+            <a
+              href="#intelligence"
+              className="absolute left-[45%] top-[4.5%] h-[3.5%] w-[7%] opacity-0"
+              aria-label="Intelligence"
+            />
+            <a
+              href="#demo"
+              className="absolute left-[53.5%] top-[4.5%] h-[3.5%] w-[5%] opacity-0"
+              aria-label="Demo"
+            />
+            <a
+              href="#pricing"
+              className="absolute left-[59.5%] top-[4.5%] h-[3.5%] w-[5%] opacity-0"
+              aria-label="Pricing"
+            />
             <Link
               href="/login"
-              className="hidden text-[13px] font-medium text-white/80 hover:text-white sm:inline"
+              className="absolute right-[22%] top-[4.2%] h-[4%] w-[5%] opacity-0"
+              aria-label="Sign in"
+            />
+            <a
+              href="#demo"
+              className="absolute right-[4%] top-[3.6%] h-[5%] w-[16%] opacity-0"
+              aria-label="Book your personal demo"
+            />
+            <a
+              href="#demo"
+              className="absolute left-[5.5%] top-[58%] h-[5.5%] w-[18%] opacity-0"
+              aria-label="Book your personal demo"
+            />
+            <form
+              action={enterDemoWorkspace}
+              className="absolute left-[25%] top-[58%] h-[5.5%] w-[14%]"
             >
-              Sign in
-            </Link>
-            <a href="#demo">
-              <Button
-                size="sm"
-                className="bg-[var(--mint)] text-[var(--forest)] hover:bg-white"
-              >
-                {BRAND.primaryCta}
-              </Button>
-            </a>
-          </div>
-        </div>
-      </header>
-
-      <main>
-        {/* Hero — one composition: brand, headline, support, CTA, full-bleed visual */}
-        <section className="relative isolate min-h-[100svh] overflow-hidden text-white">
-          <div
-            aria-hidden
-            className="hero-visual-pan absolute inset-0 origin-center"
-            style={{
-              backgroundImage: [
-                "radial-gradient(ellipse 80% 60% at 70% 40%, rgba(156,230,184,0.22), transparent 55%)",
-                "radial-gradient(ellipse 50% 40% at 15% 80%, rgba(18,56,45,0.9), transparent 50%)",
-                "linear-gradient(145deg, #0a241c 0%, #12382d 42%, #1a4a3a 68%, #0f2a22 100%)",
-              ].join(","),
-            }}
-          />
-          {/* Atmospheric architectural plane — elevation grid, not a card collage */}
-          <div
-            aria-hidden
-            className="pointer-events-none absolute inset-0 opacity-[0.18]"
-            style={{
-              backgroundImage:
-                "linear-gradient(rgba(255,255,255,0.09) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,0.09) 1px, transparent 1px)",
-              backgroundSize: "72px 72px",
-              maskImage:
-                "radial-gradient(ellipse 70% 65% at 75% 45%, black 20%, transparent 75%)",
-            }}
-          />
-          <div
-            aria-hidden
-            className="hero-glow pointer-events-none absolute -right-24 top-24 h-[28rem] w-[28rem] rounded-full bg-[var(--mint)]/20 blur-3xl"
-          />
-          <div
-            aria-hidden
-            className="pointer-events-none absolute bottom-0 left-0 right-0 h-40 bg-gradient-to-t from-[var(--cloud)] to-transparent"
-          />
-
-          <div className="relative z-10 mx-auto flex min-h-[100svh] max-w-6xl flex-col justify-end px-6 pb-24 pt-32 md:justify-center md:pb-28 md:pt-28">
-            <div className="max-w-3xl">
-              <p className="animate-fade-up font-display text-[clamp(2.75rem,8vw,5.5rem)] font-semibold leading-[0.92] tracking-tight text-white">
-                {BRAND.name}
-              </p>
-              <h1 className="animate-fade-up-delay mt-6 max-w-2xl font-display text-[clamp(1.65rem,3.6vw,2.75rem)] font-medium leading-[1.15] tracking-tight text-white">
-                {BRAND.tagline}
-              </h1>
-              <p className="animate-fade-up-delay-2 mt-5 max-w-xl text-[15px] leading-relaxed text-white/75 md:text-base">
-                {BRAND.description}
-              </p>
-              <div className="animate-fade-up-delay-2 mt-8 flex flex-wrap items-center gap-3">
-                <a href="#demo">
-                  <Button
-                    size="lg"
-                    className="h-11 bg-[var(--mint)] px-5 text-[14px] text-[var(--forest)] hover:bg-white"
-                  >
-                    {BRAND.primaryCta}
-                  </Button>
-                </a>
-                <form action={enterDemoWorkspace}>
-                  <Button
-                    type="submit"
-                    variant="outline"
-                    size="lg"
-                    className="h-11 border-white/25 bg-transparent px-5 text-[14px] text-white hover:bg-white/10"
-                  >
-                    Explore the product
-                  </Button>
-                </form>
-              </div>
-              <p className="animate-fade-up-delay-2 mt-5 text-[12px] text-white/55">
-                Built for {BRAND.audience}.
-              </p>
-            </div>
+              <button
+                type="submit"
+                className="h-full w-full cursor-pointer opacity-0"
+                aria-label="Explore the product"
+              />
+            </form>
           </div>
         </section>
 
-        {/* Pillars */}
-        <section id="pillars" className="relative z-10 border-t border-[var(--border)] bg-[var(--cloud)] py-20 md:py-28">
+        {/* Mobile / tablet: live HTML reconstruction of the same hero */}
+        <section className="relative isolate overflow-hidden bg-[#12382d] text-white lg:hidden">
+          <header className="relative z-20">
+            <div className="mx-auto flex max-w-7xl items-center justify-between px-5 py-4">
+              <BidoraLogo size="md" tone="onDark" />
+              <div className="flex items-center gap-3">
+                <Link
+                  href="/login"
+                  className="text-[13px] font-medium text-white/85"
+                >
+                  Sign in
+                </Link>
+                <a href="#demo">
+                  <Button
+                    size="sm"
+                    className="h-9 rounded-md bg-[#b8f0c8] px-3 text-[12px] font-semibold text-[#12382d] hover:bg-white"
+                  >
+                    Book demo
+                  </Button>
+                </a>
+              </div>
+            </div>
+          </header>
+
+          <div className="mx-auto max-w-7xl space-y-10 px-5 pb-14 pt-4">
+            <HeroCopy />
+            <HeroProductPreview />
+          </div>
+        </section>
+
+        <section
+          id="pillars"
+          className="relative z-10 border-t border-[var(--border)] bg-[var(--cloud)] py-20 md:py-28"
+        >
           <div className="mx-auto max-w-6xl px-6">
             <div className="max-w-2xl">
-              <p className="section-label text-[var(--forest)]">
-                Three outcomes
-              </p>
+              <p className="section-label text-[var(--forest)]">Three outcomes</p>
               <h2 className="mt-3 font-display text-3xl font-semibold tracking-tight text-[var(--forest)] md:text-4xl">
                 {BRAND.pillars.join(" ")}
               </h2>
@@ -177,7 +257,6 @@ export default function MarketingHomePage() {
           </div>
         </section>
 
-        {/* Intelligence */}
         <section
           id="intelligence"
           className="relative z-10 overflow-hidden border-t border-[var(--border)] bg-[var(--forest)] py-20 text-white md:py-28"
@@ -223,7 +302,6 @@ export default function MarketingHomePage() {
           </div>
         </section>
 
-        {/* Audience / trust */}
         <section className="relative z-10 border-t border-[var(--border)] bg-white py-20 md:py-24">
           <div className="mx-auto max-w-6xl px-6">
             <div className="max-w-2xl">
@@ -265,7 +343,6 @@ export default function MarketingHomePage() {
           </div>
         </section>
 
-        {/* Demo CTA */}
         <section
           id="demo"
           className="relative z-10 border-t border-[var(--border)] bg-[var(--cloud)] py-20 md:py-28"
@@ -274,7 +351,7 @@ export default function MarketingHomePage() {
             <div>
               <p className="section-label text-[var(--forest)]">Personal demo</p>
               <h2 className="mt-3 font-display text-3xl font-semibold tracking-tight text-[var(--forest)] md:text-4xl">
-                {BRAND.primaryCta}
+                Book your personal demo
               </h2>
               <p className="mt-4 text-[15px] leading-relaxed text-[var(--charcoal)]/65">
                 See Bidora on pursuits that matter to your firm — discovery,
@@ -287,8 +364,10 @@ export default function MarketingHomePage() {
           </div>
         </section>
 
-        {/* Pricing */}
-        <section id="pricing" className="relative z-10 border-t border-[var(--border)] bg-white py-20">
+        <section
+          id="pricing"
+          className="relative z-10 border-t border-[var(--border)] bg-white py-20"
+        >
           <div className="mx-auto max-w-6xl px-6">
             <h2 className="font-display text-3xl font-semibold tracking-tight text-[var(--forest)] md:text-4xl">
               Plans for growing pursuit teams
@@ -323,7 +402,7 @@ export default function MarketingHomePage() {
                   </ul>
                   <a href="#demo" className="mt-6">
                     <Button className="w-full" variant="secondary">
-                      {BRAND.primaryCta}
+                      Book your personal demo
                     </Button>
                   </a>
                 </div>
@@ -332,8 +411,10 @@ export default function MarketingHomePage() {
           </div>
         </section>
 
-        {/* ROI — interactive only */}
-        <section id="roi" className="relative z-10 border-t border-[var(--border)] bg-[var(--forest)]/5 py-20">
+        <section
+          id="roi"
+          className="relative z-10 border-t border-[var(--border)] bg-[var(--forest)]/5 py-20"
+        >
           <div className="mx-auto max-w-6xl px-6">
             <h2 className="font-display text-3xl font-semibold tracking-tight text-[var(--forest)] md:text-4xl">
               Model your own hours back
