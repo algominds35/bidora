@@ -20,9 +20,9 @@ export const PLANS: PlanDef[] = [
     monthlyUsd: 199,
     seatsIncluded: 5,
     highlights: [
-      "Pipeline + Discover",
+      "Discover government opportunities",
       "Project & people library",
-      "SF 330 drafts (export)",
+      "SF 330 draft preparation & export",
       "Email support",
     ],
     envPriceId: "STRIPE_PRICE_STARTER",
@@ -34,8 +34,8 @@ export const PLANS: PlanDef[] = [
     seatsIncluded: 15,
     highlights: [
       "Everything in Starter",
-      "Compliance matrix + Go/No-Go",
-      "Amendment monitoring hooks",
+      "Bidora Intelligence qualification",
+      "Compliance review + Go/No-Go",
       "Priority support",
     ],
     envPriceId: "STRIPE_PRICE_PRO",

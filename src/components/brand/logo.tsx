@@ -7,11 +7,13 @@ export function BidoraLogo({
   className,
   showTagline = false,
   size = "md",
+  tone = "default",
 }: {
   href?: string;
   className?: string;
   showTagline?: boolean;
   size?: "sm" | "md" | "lg" | "hero";
+  tone?: "default" | "onDark";
 }) {
   const sizes = {
     sm: "text-lg",
@@ -24,14 +26,22 @@ export function BidoraLogo({
     <Link href={href} className={cn("group inline-flex flex-col", className)}>
       <span
         className={cn(
-          "font-semibold tracking-tight text-[var(--forest)]",
+          "font-display font-semibold tracking-tight",
+          tone === "onDark" ? "text-white" : "text-[var(--forest)]",
           sizes[size],
         )}
       >
         {BRAND.name}
       </span>
       {showTagline ? (
-        <span className="mt-1 text-sm text-[var(--charcoal)]/70 group-hover:text-[var(--charcoal)]">
+        <span
+          className={cn(
+            "mt-1 text-sm",
+            tone === "onDark"
+              ? "text-white/70"
+              : "text-[var(--charcoal)]/70 group-hover:text-[var(--charcoal)]",
+          )}
+        >
           {BRAND.tagline}
         </span>
       ) : null}
