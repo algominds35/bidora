@@ -121,8 +121,8 @@ export default function MarketingHomePage() {
             </div>
           </header>
 
-          <div className="relative z-10 mx-auto grid max-w-7xl items-center gap-10 px-5 pb-16 pt-6 md:px-8 lg:grid-cols-[minmax(0,0.95fr)_minmax(0,1.05fr)] lg:gap-8 lg:px-10 lg:pb-20 lg:pt-4">
-            <div className="animate-fade-up max-w-xl">
+          <div className="relative z-10 mx-auto grid max-w-[1400px] items-center gap-8 px-5 pb-16 pt-6 md:px-8 lg:grid-cols-[minmax(0,0.88fr)_minmax(0,1.22fr)] lg:gap-4 lg:px-8 lg:pb-14 lg:pt-2">
+            <div className="animate-fade-up max-w-xl lg:pr-2">
               <div className="inline-flex max-w-full items-center gap-2 rounded-full border border-white/20 bg-black/20 px-3 py-1.5">
                 <UsFlag className="h-3 w-[18px] shrink-0" />
                 <span className="text-[10px] font-semibold uppercase tracking-[0.08em] text-white/90">
@@ -178,8 +178,10 @@ export default function MarketingHomePage() {
               </div>
             </div>
 
-            <div className="animate-fade-up-delay min-w-0 lg:pl-2">
-              <HeroProductPreview />
+            <div className="animate-fade-up-delay relative min-w-0 lg:-mr-8 lg:min-h-[520px] xl:-mr-16">
+              <div className="lg:absolute lg:inset-y-0 lg:left-0 lg:right-[-8%] lg:flex lg:items-center">
+                <HeroProductPreview />
+              </div>
             </div>
           </div>
         </section>
