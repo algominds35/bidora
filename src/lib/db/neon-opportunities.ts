@@ -134,6 +134,91 @@ export async function listNeonOpportunitiesForOrg(
   return (rows as Record<string, unknown>[]).map(mapRow);
 }
 
+export const DISCOVER_PAGE_SIZE = 50;
+
+export type NeonListPageOptions = {
+  limit?: number;
+  offset?: number;
+  /** live = non-synthetic, demo = synthetic only */
+  source?: "live" | "demo";
+};
+
+/** Server-side page of opportunities (default 50) + total count for Discover. */
+export async function listNeonOpportunitiesPageForOrg(
+  orgId: string,
+  opts: NeonListPageOptions = {},
+): Promise<{ rows: NeonOpportunityRow[]; total: number }> {
+  const sql = sqlClient();
+  const limit = Math.min(Math.max(opts.limit ?? DISCOVER_PAGE_SIZE, 1), 100);
+  const offset = Math.max(opts.offset ?? 0, 0);
+
+  let total = 0;
+  let rows: Record<string, unknown>[] = [];
+
+  if (opts.source === "live") {
+    const countRows = await sql`
+      select count(*)::int as n from opportunities
+      where org_id = ${orgId} and is_synthetic = false
+    `;
+    total = Number((countRows[0] as { n: number } | undefined)?.n || 0);
+    rows = (await sql`
+      select * from opportunities
+      where org_id = ${orgId} and is_synthetic = false
+      order by posted_at desc nulls last, created_at desc
+      limit ${limit} offset ${offset}
+    `) as Record<string, unknown>[];
+  } else if (opts.source === "demo") {
+    const countRows = await sql`
+      select count(*)::int as n from opportunities
+      where org_id = ${orgId} and is_synthetic = true
+    `;
+    total = Number((countRows[0] as { n: number } | undefined)?.n || 0);
+    rows = (await sql`
+      select * from opportunities
+      where org_id = ${orgId} and is_synthetic = true
+      order by posted_at desc nulls last, created_at desc
+      limit ${limit} offset ${offset}
+    `) as Record<string, unknown>[];
+  } else {
+    const countRows = await sql`
+      select count(*)::int as n from opportunities where org_id = ${orgId}
+    `;
+    total = Number((countRows[0] as { n: number } | undefined)?.n || 0);
+    rows = (await sql`
+      select * from opportunities
+      where org_id = ${orgId}
+      order by posted_at desc nulls last, created_at desc
+      limit ${limit} offset ${offset}
+    `) as Record<string, unknown>[];
+  }
+
+  return { rows: rows.map(mapRow), total };
+}
+
+export async function countNeonOpportunitiesForOrg(
+  orgId: string,
+): Promise<{ total: number; live: number; synthetic: number }> {
+  const sql = sqlClient();
+  const rows = await sql`
+    select
+      count(*)::int as total,
+      count(*) filter (where is_synthetic = false)::int as live,
+      count(*) filter (where is_synthetic = true)::int as synthetic
+    from opportunities
+    where org_id = ${orgId}
+  `;
+  const r = (rows[0] || {}) as {
+    total?: number;
+    live?: number;
+    synthetic?: number;
+  };
+  return {
+    total: Number(r.total || 0),
+    live: Number(r.live || 0),
+    synthetic: Number(r.synthetic || 0),
+  };
+}
+
 export async function upsertNeonOpportunityForOrg(
   orgId: string,
   item: NormalizedOpportunity,

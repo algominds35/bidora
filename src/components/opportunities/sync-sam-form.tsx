@@ -35,7 +35,8 @@ function startCooldown() {
 
 export function SyncSamForm({
   compact = false,
-  defaultKeywords = "architecture engineering A/E",
+  /** Empty = nationwide A/E (NAICS/title). Keywords only narrow further. */
+  defaultKeywords = "",
 }: {
   compact?: boolean;
   defaultKeywords?: string;
@@ -78,7 +79,7 @@ export function SyncSamForm({
       setStuckHint(false);
       return;
     }
-    const t = window.setTimeout(() => setStuckHint(true), 35_000);
+    const t = window.setTimeout(() => setStuckHint(true), 90_000);
     return () => window.clearTimeout(t);
   }, [pending]);
 
@@ -97,11 +98,12 @@ export function SyncSamForm({
     >
       <Input
         name="keywords"
-        placeholder="SAM keywords"
+        placeholder="Optional filter (blank = nationwide A/E)"
         defaultValue={defaultKeywords}
-        className={compact ? "h-8 max-w-[220px]" : "h-8"}
+        className={compact ? "h-8 max-w-[240px]" : "h-8"}
         disabled={disabled}
       />
+      <input type="hidden" name="full" value="1" />
       <Button type="submit" size="sm" disabled={disabled}>
         {pending
           ? "Syncing…"
@@ -111,8 +113,8 @@ export function SyncSamForm({
       </Button>
       {pending ? (
         <p className="basis-full text-[11px] text-[var(--muted)]">
-          Pulling the official SAM daily extract (no API quota). Don’t click
-          again.
+          Nationwide A/E from the SAM daily CSV (up to 3,000 genuine matches →
+          Postgres). Can take 1–2 minutes — don’t click again.
         </p>
       ) : null}
       {coolingDown ? (
