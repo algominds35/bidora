@@ -209,7 +209,7 @@ async function DiscoverBody({
           icon={Compass}
           hint={
             aiConfigured()
-              ? "Daily CSV sync · AI analyze gated"
+              ? "Daily CSV sync · Bidora Intelligence (budgeted)"
               : "Daily CSV sync · heuristic analyze"
           }
         />
