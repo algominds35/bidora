@@ -47,7 +47,33 @@ async function WorkspaceBody({
   const session = await getSession();
   if (!session?.orgId) redirect("/onboarding");
 
-  const ws = getApplicationWorkspace(session.orgId, id);
+  const { ensureDemoReady, reconcileDbSession } = await import("@/lib/db");
+  ensureDemoReady();
+  reconcileDbSession(session);
+
+  const {
+    ensureDemoSf330Packages,
+    isDemoOrgId,
+    resolveApplicationId,
+  } = await import("@/lib/applications/resolve");
+  if (isDemoOrgId(session.orgId)) {
+    ensureDemoSf330Packages(session.orgId);
+  }
+
+  const resolvedId =
+    resolveApplicationId(session.orgId, id) || id;
+  if (resolvedId !== id) {
+    const qs = new URLSearchParams();
+    if (tab) qs.set("tab", tab);
+    if (demo) {
+      qs.set("demo", "1");
+      qs.set("step", step || "prepare");
+    }
+    const suffix = qs.toString();
+    redirect(`/packages/${resolvedId}${suffix ? `?${suffix}` : ""}`);
+  }
+
+  const ws = getApplicationWorkspace(session.orgId, resolvedId);
   if (!ws) notFound();
 
   const tabs = [
@@ -207,6 +233,7 @@ async function WorkspaceBody({
             <CardContent>
               <SelectionsForm
                 applicationId={app.id}
+                opportunityId={app.opportunityId}
                 projects={ws.libraryProjects}
                 employees={ws.libraryEmployees}
               />
@@ -253,6 +280,7 @@ async function WorkspaceBody({
                   {section.sectionKey === "sf330_h" ? (
                     <NarrativeForm
                       applicationId={app.id}
+                      opportunityId={app.opportunityId}
                       sectionKey="sf330_h"
                       narrative={String(
                         (section.contentParsed.narrative as string) || "",
@@ -273,7 +301,10 @@ async function WorkspaceBody({
               Requirements ↔ evidence. Deterministic gaps vs judgment calls.
               Links jump to application sections.
             </p>
-            <ComplianceRefreshForm applicationId={app.id} />
+            <ComplianceRefreshForm
+              applicationId={app.id}
+              opportunityId={app.opportunityId}
+            />
           </div>
           {ws.checks.length === 0 ? (
             <Card>
@@ -377,11 +408,17 @@ async function WorkspaceBody({
                   })}{" "}
                   (Europe/Paris) by {app.approvedBy}.
                 </p>
-                <FinalizeForm applicationId={app.id} />
+                <FinalizeForm
+                  applicationId={app.id}
+                  opportunityId={app.opportunityId}
+                />
               </CardContent>
             </Card>
           ) : (
-            <ApprovalForm applicationId={app.id} />
+            <ApprovalForm
+              applicationId={app.id}
+              opportunityId={app.opportunityId}
+            />
           )}
           <p className="text-xs text-[var(--charcoal)]/55">
             Blocking compliance issues (other than approval itself) must be
@@ -401,7 +438,10 @@ async function WorkspaceBody({
               </CardDescription>
             </CardHeader>
             <CardContent className="space-y-4">
-              <ExportForms applicationId={app.id} />
+              <ExportForms
+                applicationId={app.id}
+                opportunityId={app.opportunityId}
+              />
               {ws.versions.length === 0 ? (
                 <p className="text-sm text-[var(--charcoal)]/55">
                   No versions yet. Export PDF to create v1.
@@ -450,7 +490,10 @@ async function WorkspaceBody({
               </CardDescription>
             </CardHeader>
             <CardContent className="space-y-4">
-              <PartnerForm applicationId={app.id} />
+              <PartnerForm
+                applicationId={app.id}
+                opportunityId={app.opportunityId}
+              />
               {ws.partners.length === 0 ? (
                 <p className="text-sm text-[var(--charcoal)]/55">
                   No partners associated yet.
@@ -477,6 +520,13 @@ async function WorkspaceBody({
                           name="applicationId"
                           value={app.id}
                         />
+                        {app.opportunityId ? (
+                          <input
+                            type="hidden"
+                            name="opportunityId"
+                            value={app.opportunityId}
+                          />
+                        ) : null}
                         <Button type="submit" variant="ghost" size="sm">
                           Remove
                         </Button>

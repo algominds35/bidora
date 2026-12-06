@@ -15,6 +15,15 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 async function PackagesBody() {
   const session = await getSession();
   if (!session?.orgId) redirect("/onboarding");
+  const { ensureDemoReady, reconcileDbSession } = await import("@/lib/db");
+  ensureDemoReady();
+  reconcileDbSession(session);
+  const { ensureDemoSf330Packages, isDemoOrgId } = await import(
+    "@/lib/applications/resolve"
+  );
+  if (isDemoOrgId(session.orgId)) {
+    ensureDemoSf330Packages(session.orgId);
+  }
   const rows = listApplications(session.orgId);
 
   return (

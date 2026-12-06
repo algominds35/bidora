@@ -21,6 +21,21 @@ function demoRowId(kind: string, orgId: string): string {
   return raw.slice(0, 64);
 }
 
+/** Stable SF 330 package id so every Vercel /tmp instance shares the same URL key. */
+export function stableDemoApplicationId(
+  externalId: string,
+  orgId: string,
+): string {
+  return demoRowId(`app_${externalId}`, orgId);
+}
+
+/** External ids that always get a seeded SF 330 draft in the Northridge demo. */
+export const DEMO_SF330_EXTERNAL_IDS = [
+  "DEMO-SAM-018", // Space Force Training Facility Design (primary demo package)
+  "DEMO-SAM-010", // Go-stage path
+  "DEMO-SAM-021", // Go-stage path
+] as const;
+
 /**
  * Northridge demo seed for serverless cold starts (/tmp SQLite).
  * Deterministic IDs keep sessions valid across instances; library rows
@@ -752,6 +767,151 @@ function ensureDemoLibrary(
   ];
   for (const h of qualifyHeals) {
     healStage.run(h.stage, now, orgId, h.externalId);
+  }
+
+  ensureDemoSf330Applications(sqlite, orgId, memberId);
+}
+
+/**
+ * Seed deterministic SF 330 drafts + library links for demo solicitations.
+ * Without stable ids, Server Actions on a different Vercel instance look up a
+ * nanoid from another /tmp DB and return "Application not found."
+ */
+function ensureDemoSf330Applications(
+  sqlite: InstanceType<typeof Database>,
+  orgId: string,
+  memberId: string,
+) {
+  const now = new Date().toISOString();
+  const checklist = JSON.stringify([
+    {
+      key: "select_projects",
+      label: "Select example projects (Section F)",
+      done: true,
+      required: true,
+    },
+    {
+      key: "select_personnel",
+      label: "Select key personnel (Section E)",
+      done: true,
+      required: true,
+    },
+    {
+      key: "review_part1",
+      label: "Review Part I sections A–H",
+      done: false,
+      required: true,
+    },
+    {
+      key: "review_part2",
+      label: "Review Part II firm qualifications",
+      done: false,
+      required: true,
+    },
+    {
+      key: "compliance_pass",
+      label: "Resolve blocking compliance issues",
+      done: false,
+      required: true,
+    },
+    {
+      key: "human_approve",
+      label: "Human approval before finalize",
+      done: false,
+      required: true,
+    },
+    {
+      key: "export_package",
+      label: "Export versioned package (PDF/ZIP)",
+      done: false,
+      required: false,
+    },
+  ]);
+
+  const insertApp = sqlite.prepare(
+    `INSERT OR IGNORE INTO applications (
+      id, org_id, opportunity_id, title, status, form_type, due_at,
+      created_by, checklist, created_at, updated_at
+    ) VALUES (?, ?, ?, ?, 'draft', 'sf330', ?, ?, ?, ?, ?)`,
+  );
+
+  const projectIds = DEMO_PROJECT_LIBRARY.slice(0, 3).map((p, idx) =>
+    demoRowId(`proj_${idx}_${p.typology}`, orgId),
+  );
+  const employeeIds = DEMO_PERSONNEL_LIBRARY.slice(0, 3).map((_, idx) =>
+    demoRowId(`emp_${idx}`, orgId),
+  );
+
+  for (const externalId of DEMO_SF330_EXTERNAL_IDS) {
+    const opp = sqlite
+      .prepare(
+        `SELECT id, title, due_at FROM opportunities
+         WHERE org_id = ? AND external_id = ? LIMIT 1`,
+      )
+      .get(orgId, externalId) as
+      | { id: string; title: string; due_at: string | null }
+      | undefined;
+    if (!opp) continue;
+
+    const appId = stableDemoApplicationId(externalId, orgId);
+    const existingByOpp = sqlite
+      .prepare(
+        `SELECT id FROM applications WHERE org_id = ? AND opportunity_id = ? LIMIT 1`,
+      )
+      .get(orgId, opp.id) as { id: string } | undefined;
+
+    // Prefer the stable id. If a nanoid draft already exists for this opp on
+    // this instance, keep it (local seed) — resolve layer maps stale URLs.
+    if (existingByOpp && existingByOpp.id !== appId) {
+      continue;
+    }
+
+    insertApp.run(
+      appId,
+      orgId,
+      opp.id,
+      `SF 330 — ${opp.title.slice(0, 60)}`,
+      opp.due_at,
+      DEMO_IDS.userId,
+      checklist,
+      now,
+      now,
+    );
+
+    const app = sqlite
+      .prepare(`SELECT id FROM applications WHERE id = ?`)
+      .get(appId) as { id: string } | undefined;
+    if (!app) continue;
+
+    const linkCount = sqlite
+      .prepare(
+        `SELECT COUNT(*) AS c FROM application_projects WHERE application_id = ?`,
+      )
+      .get(appId) as { c: number };
+    if (!linkCount?.c) {
+      const insertProj = sqlite.prepare(
+        `INSERT OR IGNORE INTO application_projects (application_id, project_id, sort_order)
+         VALUES (?, ?, ?)`,
+      );
+      projectIds.forEach((projectId, i) => {
+        insertProj.run(appId, projectId, i);
+      });
+    }
+
+    const empCount = sqlite
+      .prepare(
+        `SELECT COUNT(*) AS c FROM application_employees WHERE application_id = ?`,
+      )
+      .get(appId) as { c: number };
+    if (!empCount?.c) {
+      const insertEmp = sqlite.prepare(
+        `INSERT OR IGNORE INTO application_employees (application_id, employee_id, sort_order)
+         VALUES (?, ?, ?)`,
+      );
+      employeeIds.forEach((employeeId, i) => {
+        insertEmp.run(appId, employeeId, i);
+      });
+    }
   }
 }
 

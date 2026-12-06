@@ -12,8 +12,14 @@ import {
   exportApplicationPdf,
 } from "@/lib/applications/export";
 import { populateApplicationFromLibrary } from "@/lib/applications/populate";
+import {
+  ensureDemoSf330Packages,
+  isDemoOrgId,
+  resolveApplicationId,
+} from "@/lib/applications/resolve";
 import { DEFAULT_CHECKLIST, type ChecklistItem } from "@/lib/applications/sf330";
 import { db } from "@/lib/db";
+import { stableDemoApplicationId } from "@/lib/db/vercel-bootstrap";
 import {
   applicationEmployees,
   applicationPartners,
@@ -32,6 +38,35 @@ async function requireSession() {
   const session = await getSession();
   if (!session?.orgId) throw new Error("UNAUTHORIZED");
   return session;
+}
+
+/** Heal /tmp demo rows, then map stale nanoid package ids onto this instance. */
+async function resolveApplicationForMutation(
+  formData: FormData,
+): Promise<
+  | { ok: true; session: Awaited<ReturnType<typeof requireSession>>; applicationId: string }
+  | { ok: false; error: string }
+> {
+  const session = await requireSession();
+  authorize(session, "content.edit");
+  const { ensureDemoReady, reconcileDbSession } = await import("@/lib/db");
+  ensureDemoReady();
+  reconcileDbSession(session);
+  if (isDemoOrgId(session.orgId)) {
+    ensureDemoSf330Packages(session.orgId!);
+  }
+
+  const rawId = String(formData.get("applicationId") || "");
+  const opportunityId = String(formData.get("opportunityId") || "") || null;
+  const applicationId = resolveApplicationId(
+    session.orgId!,
+    rawId,
+    opportunityId,
+  );
+  if (!applicationId) {
+    return { ok: false, error: "Application not found." };
+  }
+  return { ok: true, session, applicationId };
 }
 
 function parseJson<T>(raw: string | null | undefined, fallback: T): T {
@@ -102,7 +137,12 @@ export async function createApplicationFromOpportunity(
     redirect(`/packages/${existing.id}`);
   }
 
-  const id = nanoid();
+  // Synthetic demo packages use stable ids so Server Actions on another
+  // Vercel /tmp instance still find the same row.
+  const id =
+    opp.isSynthetic && opp.externalId
+      ? stableDemoApplicationId(opp.externalId, session.orgId!)
+      : nanoid();
   db.insert(applications)
     .values({
       id,
@@ -200,17 +240,35 @@ export async function createApplicationFromOpportunity(
 export async function ensureDemoApplication(): Promise<string> {
   const session = await requireSession();
   authorize(session, "content.edit");
+  const { ensureDemoReady, reconcileDbSession } = await import("@/lib/db");
+  ensureDemoReady();
+  reconcileDbSession(session);
+  ensureDemoSf330Packages(session.orgId!);
 
-  const goOpp = db
+  // Prefer the Space Force demo package (matches the Northridge walkthrough).
+  const spaceForce = db
     .select()
     .from(opportunities)
     .where(
       and(
         eq(opportunities.orgId, session.orgId!),
-        eq(opportunities.stage, "go"),
+        eq(opportunities.externalId, "DEMO-SAM-018"),
       ),
     )
     .get();
+
+  const goOpp =
+    spaceForce ||
+    db
+      .select()
+      .from(opportunities)
+      .where(
+        and(
+          eq(opportunities.orgId, session.orgId!),
+          eq(opportunities.stage, "go"),
+        ),
+      )
+      .get();
 
   if (!goOpp) {
     throw new Error("No Go opportunity found for demo path");
@@ -228,7 +286,10 @@ export async function ensureDemoApplication(): Promise<string> {
     .get();
 
   if (!app) {
-    const id = nanoid();
+    const id =
+      goOpp.isSynthetic && goOpp.externalId
+        ? stableDemoApplicationId(goOpp.externalId, session.orgId!)
+        : nanoid();
     db.insert(applications)
       .values({
         id,
@@ -289,9 +350,10 @@ export async function saveApplicationSelections(
   _prev: ActionState,
   formData: FormData,
 ): Promise<ActionState> {
-  const session = await requireSession();
-  authorize(session, "content.edit");
-  const applicationId = String(formData.get("applicationId") || "");
+  const resolved = await resolveApplicationForMutation(formData);
+  if (!resolved.ok) return { error: resolved.error };
+  const { session, applicationId } = resolved;
+
   const app = db
     .select()
     .from(applications)
@@ -341,9 +403,9 @@ export async function updateSectionNarrative(
   _prev: ActionState,
   formData: FormData,
 ): Promise<ActionState> {
-  const session = await requireSession();
-  authorize(session, "content.edit");
-  const applicationId = String(formData.get("applicationId") || "");
+  const resolved = await resolveApplicationForMutation(formData);
+  if (!resolved.ok) return { error: resolved.error };
+  const { session, applicationId } = resolved;
   const sectionKey = String(formData.get("sectionKey") || "");
   const narrative = String(formData.get("narrative") || "");
 
@@ -406,9 +468,9 @@ export async function refreshCompliance(
   _prev: ActionState,
   formData: FormData,
 ): Promise<ActionState> {
-  const session = await requireSession();
-  authorize(session, "content.edit");
-  const applicationId = String(formData.get("applicationId") || "");
+  const resolved = await resolveApplicationForMutation(formData);
+  if (!resolved.ok) return { error: resolved.error };
+  const { session, applicationId } = resolved;
   const app = db
     .select()
     .from(applications)
@@ -457,9 +519,6 @@ export async function approveApplication(
   _prev: ActionState,
   formData: FormData,
 ): Promise<ActionState> {
-  const session = await requireSession();
-  authorize(session, "content.edit");
-  const applicationId = String(formData.get("applicationId") || "");
   const confirm = String(formData.get("confirmApproval") || "");
   if (confirm !== "APPROVE") {
     return {
@@ -467,6 +526,10 @@ export async function approveApplication(
         "Type APPROVE to confirm. Human approval is mandatory before finalize.",
     };
   }
+
+  const resolved = await resolveApplicationForMutation(formData);
+  if (!resolved.ok) return { error: resolved.error };
+  const { session, applicationId } = resolved;
 
   const app = db
     .select()
@@ -537,9 +600,9 @@ export async function finalizeApplication(
   _prev: ActionState,
   formData: FormData,
 ): Promise<ActionState> {
-  const session = await requireSession();
-  authorize(session, "content.edit");
-  const applicationId = String(formData.get("applicationId") || "");
+  const resolved = await resolveApplicationForMutation(formData);
+  if (!resolved.ok) return { error: resolved.error };
+  const { session, applicationId } = resolved;
   const app = db
     .select()
     .from(applications)
@@ -589,9 +652,9 @@ export async function exportPdfAction(
   _prev: ActionState,
   formData: FormData,
 ): Promise<ActionState> {
-  const session = await requireSession();
-  authorize(session, "content.edit");
-  const applicationId = String(formData.get("applicationId") || "");
+  const resolved = await resolveApplicationForMutation(formData);
+  if (!resolved.ok) return { error: resolved.error };
+  const { session, applicationId } = resolved;
   const result = await exportApplicationPdf({
     applicationId,
     orgId: session.orgId!,
@@ -625,9 +688,9 @@ export async function exportZipAction(
   _prev: ActionState,
   formData: FormData,
 ): Promise<ActionState> {
-  const session = await requireSession();
-  authorize(session, "content.edit");
-  const applicationId = String(formData.get("applicationId") || "");
+  const resolved = await resolveApplicationForMutation(formData);
+  if (!resolved.ok) return { error: resolved.error };
+  const { session, applicationId } = resolved;
   const result = await exportApplicationPackageZip({
     applicationId,
     orgId: session.orgId!,
@@ -664,11 +727,12 @@ export async function addPartner(
   _prev: ActionState,
   formData: FormData,
 ): Promise<ActionState> {
-  const session = await requireSession();
-  authorize(session, "content.edit");
-  const applicationId = String(formData.get("applicationId") || "");
   const partnerName = String(formData.get("partnerName") || "").trim();
   if (!partnerName) return { error: "Partner name required." };
+
+  const resolved = await resolveApplicationForMutation(formData);
+  if (!resolved.ok) return { error: resolved.error };
+  const { session, applicationId } = resolved;
 
   const app = db
     .select()
@@ -710,10 +774,10 @@ export async function addPartner(
 }
 
 export async function removePartner(formData: FormData): Promise<void> {
-  const session = await requireSession();
-  authorize(session, "content.edit");
+  const resolved = await resolveApplicationForMutation(formData);
+  if (!resolved.ok) return;
+  const { session, applicationId } = resolved;
   const partnerId = String(formData.get("partnerId") || "");
-  const applicationId = String(formData.get("applicationId") || "");
   db.delete(applicationPartners)
     .where(eq(applicationPartners.id, partnerId))
     .run();
