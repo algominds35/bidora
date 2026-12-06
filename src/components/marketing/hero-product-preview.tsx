@@ -110,13 +110,13 @@ export function HeroProductPreview() {
             {/* Six-panel grid */}
             <div className="mt-3.5 grid grid-cols-1 gap-2.5 sm:grid-cols-3">
               <Panel title="Qualification Fit">
-                <div className="flex items-start gap-3">
+                <div className="flex items-start gap-2.5">
                   <FitRing value={92} />
-                  <div className="min-w-0 pt-0.5">
-                    <span className="inline-flex rounded-full bg-[#e6f6ec] px-2 py-0.5 text-[10px] font-semibold text-[#0d6b3a]">
+                  <div className="min-w-0 flex-1 pt-0.5">
+                    <span className="inline-flex whitespace-nowrap rounded-full bg-[#e6f6ec] px-2 py-0.5 text-[10px] font-semibold text-[#0d6b3a]">
                       Strong Fit
                     </span>
-                    <ul className="mt-2 space-y-1.5 text-[10.5px] text-[#374151]">
+                    <ul className="mt-2 space-y-1 text-[10px] leading-snug text-[#374151]">
                       <CheckLine>Meets key qualifications</CheckLine>
                       <CheckLine>Relevant project experience</CheckLine>
                       <CheckLine>Qualified personnel available</CheckLine>
@@ -297,33 +297,33 @@ function CheckLine({ children }: { children: ReactNode }) {
 }
 
 function FitRing({ value }: { value: number }) {
-  const r = 28;
+  const r = 24;
   const c = 2 * Math.PI * r;
   const offset = c * (1 - value / 100);
   return (
-    <div className="relative h-[72px] w-[72px] shrink-0">
-      <svg viewBox="0 0 68 68" className="h-full w-full -rotate-90">
+    <div className="relative h-[62px] w-[62px] shrink-0">
+      <svg viewBox="0 0 60 60" className="h-full w-full -rotate-90">
         <circle
-          cx="34"
-          cy="34"
+          cx="30"
+          cy="30"
           r={r}
           fill="none"
           stroke="#e8ebe9"
-          strokeWidth="6"
+          strokeWidth="5.5"
         />
         <circle
-          cx="34"
-          cy="34"
+          cx="30"
+          cy="30"
           r={r}
           fill="none"
           stroke="#22a45a"
-          strokeWidth="6"
+          strokeWidth="5.5"
           strokeLinecap="round"
           strokeDasharray={`${c} ${c}`}
           strokeDashoffset={offset}
         />
       </svg>
-      <span className="absolute inset-0 flex items-center justify-center text-[14px] font-semibold tabular-nums text-[#111827]">
+      <span className="absolute inset-0 flex items-center justify-center text-[13px] font-semibold tabular-nums text-[#111827]">
         {value}%
       </span>
     </div>
