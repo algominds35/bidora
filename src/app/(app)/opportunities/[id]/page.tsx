@@ -76,6 +76,11 @@ async function DetailBody({
     typeof getBidoraIntelligenceSnapshot
   >;
   if (active === "assistant") {
+    const { mirrorNeonOpportunityToSqlite, neonOpportunitiesEnabled } =
+      await import("@/lib/db/neon-opportunities");
+    if (neonOpportunitiesEnabled()) {
+      await mirrorNeonOpportunityToSqlite(session.orgId, id).catch(() => false);
+    }
     await ensureOpportunityIntelligence(id).catch(() => null);
     intelligenceSnapshot = getBidoraIntelligenceSnapshot(session.orgId, id);
   }
