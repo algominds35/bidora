@@ -28,7 +28,7 @@ import { samGovConfigured } from "@/lib/auth/config";
 import { eligibilityFailCountsByOpportunity } from "@/lib/queries/library";
 import { db } from "@/lib/db";
 import { orgMembers, users } from "@/lib/db/schema";
-import { neonConfigured } from "@/lib/db/neon";
+import { neonConfigured, probeNeonConnection } from "@/lib/db/neon";
 import { neonOpportunitiesEnabled } from "@/lib/db/neon-opportunities";
 
 async function PipelineBody({
@@ -46,6 +46,17 @@ async function PipelineBody({
     .filter((s) => s.isActive)
     .sort((a, b) => a.sortOrder - b.sortOrder)
     .map((s) => ({ key: s.stageKey, label: s.label }));
+
+  let neonProbeDetail: string | null = null;
+  if (neonConfigured()) {
+    try {
+      const probe = await probeNeonConnection();
+      if (!probe.ok) neonProbeDetail = probe.detail;
+    } catch (err) {
+      neonProbeDetail =
+        err instanceof Error ? err.message.slice(0, 160) : "Neon probe failed";
+    }
+  }
 
   let rows = await listPipelineOpportunitiesDurable(session.orgId);
   const query = (q || "").trim().toLowerCase();
@@ -166,17 +177,37 @@ async function PipelineBody({
 
       <PipelineToolbar view={view} q={q || ""} />
 
+      {neonProbeDetail ? (
+        <div
+          className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-[13px] text-rose-950"
+          role="alert"
+        >
+          <strong>Neon database login failed.</strong> {neonProbeDetail}
+          {" — "}
+          In Vercel → Settings → Environment Variables, replace{" "}
+          <code className="text-[12px]">DATABASE_URL</code> with a fresh{" "}
+          <strong>pooled</strong> connection string from the Neon console, then
+          Redeploy.{" "}
+          <Link href="/settings/integrations" className="underline">
+            Check Integrations
+          </Link>
+          .
+        </div>
+      ) : null}
+
       {rows.length === 0 ? (
         <EmptyState
           title={query ? "No matching opportunities" : "Pipeline is empty"}
           description={
             query
               ? "Try a broader search, or clear the query."
-              : neonOpportunitiesEnabled()
-                ? "No saved pursuits yet. Open Discover → click Save on a notice. Save must write to Neon — if Save shows an error, Sync first then try again."
-                : neonConfigured()
-                  ? "Neon URL is set but Pipeline has no saved rows. Open Discover → Save a notice."
-                  : "Pipeline needs Neon. Set DATABASE_URL on Vercel, Sync on Discover, then Save."
+              : neonProbeDetail
+                ? "Neon password/URL is wrong, so Saves cannot stick in Pipeline. Fix DATABASE_URL (pooled) in Vercel → Redeploy → Discover → Save."
+                : neonOpportunitiesEnabled()
+                  ? "No saved pursuits yet. Open Discover → click Save on a notice. If Save errors, Sync first then try again."
+                  : neonConfigured()
+                    ? "Neon URL is set but Pipeline has no saved rows. Open Discover → Save a notice."
+                    : "Pipeline needs Neon. Set DATABASE_URL on Vercel, Sync on Discover, then Save."
           }
           action={
             <Link href="/opportunities/discover">
