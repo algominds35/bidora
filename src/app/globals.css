@@ -162,4 +162,26 @@ body {
   animation: mint-pulse 6s ease-in-out infinite;
 }
 
-/* Product preview art already includes perspective — no extra CSS tilt. */
+.hero-product-stage {
+  perspective: 1800px;
+}
+
+.hero-product-preview {
+  transform: rotateY(-14deg) rotateX(5deg) rotateZ(1.5deg);
+  transform-origin: center left;
+  filter: drop-shadow(0 35px 60px rgba(0, 0, 0, 0.45));
+  transition: transform 0.55s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@media (min-width: 1024px) {
+  .hero-product-preview:hover {
+    transform: rotateY(-10deg) rotateX(3deg) rotateZ(0.5deg) translateY(-4px);
+  }
+}
+
+@media (max-width: 1023px) {
+  .hero-product-preview {
+    transform: none;
+    filter: drop-shadow(0 20px 40px rgba(0, 0, 0, 0.35));
+  }
+}
