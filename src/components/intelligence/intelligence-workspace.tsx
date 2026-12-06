@@ -588,6 +588,7 @@ function AnalysisTab({
             opportunityId={snapshot.opportunity.id}
             sf330Ok={sf330Ok}
             applicationId={snapshot.applicationId}
+            projectLayout="compact"
           />
         </section>
       </div>
@@ -789,6 +790,7 @@ function ProjectsTab({
           sf330Ok={sf330Ok}
           applicationId={snapshot.applicationId}
           initialTab="projects"
+          projectLayout="detailed"
         />
       )}
     </section>
@@ -823,6 +825,7 @@ function PersonnelTab({
           sf330Ok={sf330Ok}
           applicationId={snapshot.applicationId}
           initialTab="people"
+          projectLayout="detailed"
         />
       )}
     </section>

@@ -43,56 +43,31 @@ export type MatchingPerson = {
 
 function money(n: number | null) {
   if (n == null) return null;
-  if (n >= 1_000_000) return `$${(n / 1_000_000).toFixed(1)}M`;
+  if (n >= 1_000_000) {
+    const m = n / 1_000_000;
+    return `$${Number.isInteger(m) ? m.toFixed(0) : m.toFixed(1)}M`;
+  }
   if (n >= 1_000) return `$${Math.round(n / 1_000)}K`;
   return `$${Math.round(n)}`;
 }
 
-function stripSynthetic(text: string | null | undefined): string {
-  if (!text) return "";
-  return text.replace(/^\[SYNTHETIC DEMO[^\]]*\]\s*/i, "").trim();
-}
-
-function ProjectEvidence({ p }: { p: MatchingProject }) {
-  const hits = p.hitDetails?.length
-    ? p.hitDetails
-    : p.explanation
-      ? [p.explanation]
-      : [];
-  const scope = stripSynthetic(p.scopeSummary);
-  const meta = [
-    p.typology ? `Facility: ${p.typology}` : null,
-    p.disciplines?.length ? `Disciplines: ${p.disciplines.join(", ")}` : null,
-    money(p.constructionCost) || p.squareFootage != null
-      ? `Scale: ${[money(p.constructionCost), p.squareFootage != null ? `${p.squareFootage.toLocaleString()} SF` : null].filter(Boolean).join(" · ")}`
-      : null,
-    p.ownerClient ? `Past performance: ${p.ownerClient}` : null,
-    p.firmRole ? `Firm role: ${p.firmRole}` : null,
-    p.locationLabel ? `Location: ${p.locationLabel}` : null,
-  ].filter(Boolean) as string[];
-
+function facilityLabel(typology: string | null | undefined): string | null {
+  if (!typology) return null;
+  const key = typology.toLowerCase();
+  const map: Record<string, string> = {
+    healthcare: "Healthcare facility",
+    education: "Educational facility",
+    civic: "Municipal facility",
+    justice: "Justice facility",
+    laboratory: "Laboratory facility",
+    housing: "Housing facility",
+    aviation: "Aviation facility",
+    utilities: "Utilities facility",
+    cultural: "Cultural facility",
+  };
   return (
-    <div className="mt-1.5 space-y-1">
-      {hits.slice(0, 3).map((h) => (
-        <p key={h} className="text-[11px] leading-snug text-[#4b5563]">
-          {h}
-        </p>
-      ))}
-      {scope ? (
-        <p className="text-[11px] leading-snug text-[#6b7280]">
-          Scope (record): {scope.slice(0, 160)}
-          {scope.length > 160 ? "…" : ""}
-        </p>
-      ) : null}
-      {meta.length > 0 ? (
-        <p className="text-[10px] text-[#6b7280]">{meta.join(" · ")}</p>
-      ) : null}
-      {p.isSynthetic ? (
-        <span className="inline-flex rounded bg-[#f3f4f6] px-1.5 py-0.5 text-[10px] font-medium text-[#4b5563]">
-          Synthetic demo data
-        </span>
-      ) : null}
-    </div>
+    map[key] ||
+    `${typology.charAt(0).toUpperCase()}${typology.slice(1)} facility`
   );
 }
 
@@ -114,16 +89,11 @@ function PersonEvidence({ p }: { p: MatchingPerson }) {
       {quals.length ? (
         <p className="text-[11px] text-[#6b7280]">{quals.join(" · ")}</p>
       ) : null}
-      {hits.slice(0, 3).map((h) => (
+      {hits.slice(0, 2).map((h) => (
         <p key={h} className="text-[11px] leading-snug text-[#4b5563]">
           {h}
         </p>
       ))}
-      {stripSynthetic(p.resumeSummary) ? (
-        <p className="text-[11px] text-[#6b7280]">
-          {stripSynthetic(p.resumeSummary).slice(0, 140)}
-        </p>
-      ) : null}
       {p.isSynthetic ? (
         <span className="inline-flex rounded bg-[#f3f4f6] px-1.5 py-0.5 text-[10px] font-medium text-[#4b5563]">
           Synthetic demo data
@@ -142,6 +112,8 @@ export function MatchingAssetsTabs({
   sf330Ok,
   applicationId,
   initialTab = "projects",
+  /** Compact rows match the demo mockup (photo + title + meta). */
+  projectLayout = "compact",
 }: {
   projects: MatchingProject[];
   people: MatchingPerson[];
@@ -151,19 +123,42 @@ export function MatchingAssetsTabs({
   sf330Ok?: boolean;
   applicationId?: string | null;
   initialTab?: "projects" | "people";
+  projectLayout?: "compact" | "detailed";
 }) {
   const [tab, setTab] = useState<"projects" | "people">(initialTab);
-  const visibleProjects = projects.slice(0, 8);
-  const visiblePeople = people.slice(0, 8);
+  const orderedProjects = useMemo(() => {
+    if (projectLayout !== "compact") return projects;
+    // Prefer the three demonstration references from the product mockup when present.
+    const pin = [
+      "mountain view va outpatient clinic expansion",
+      "front range community college stem building",
+      "city of boulder civic campus renovation",
+    ];
+    const preferred: MatchingProject[] = [];
+    const rest: MatchingProject[] = [];
+    for (const name of pin) {
+      const hit = projects.find((p) => p.name.toLowerCase() === name);
+      if (hit) preferred.push(hit);
+    }
+    for (const p of projects) {
+      if (!preferred.some((x) => x.id === p.id)) rest.push(p);
+    }
+    return [...preferred, ...rest];
+  }, [projects, projectLayout]);
+  const visibleProjects =
+    projectLayout === "compact"
+      ? orderedProjects.slice(0, 3)
+      : orderedProjects.slice(0, 8);
+  const visiblePeople = people.slice(0, projectLayout === "compact" ? 3 : 8);
   const defaultProjects = useMemo(
     () => new Set(visibleProjects.map((p) => p.id)),
     // eslint-disable-next-line react-hooks/exhaustive-deps -- ids only
-    [projects],
+    [projects, projectLayout],
   );
   const defaultPeople = useMemo(
     () => new Set(visiblePeople.map((p) => p.id)),
     // eslint-disable-next-line react-hooks/exhaustive-deps -- ids only
-    [people],
+    [people, projectLayout],
   );
   const [selectedProjects, setSelectedProjects] =
     useState<Set<string>>(defaultProjects);
@@ -218,62 +213,67 @@ export function MatchingAssetsTabs({
             </Link>
           </p>
         ) : (
-          <ul className="mt-3 space-y-2.5">
-            {visibleProjects.map((p) => (
-              <li key={p.id}>
-                <div className="flex items-start gap-3 rounded-lg border border-[#eef0ee] p-2.5">
-                  {canSelectForSf330 ? (
-                    <input
-                      type="checkbox"
-                      className="mt-3 h-4 w-4 accent-[#12382d]"
-                      checked={selectedProjects.has(p.id)}
-                      onChange={(e) =>
-                        setSelectedProjects(
-                          toggle(selectedProjects, p.id, e.target.checked),
-                        )
-                      }
-                      aria-label={`Include ${p.name} in SF 330 draft`}
-                    />
-                  ) : null}
-                  <Link
-                    href={`/projects/${p.id}`}
-                    className="flex min-w-0 flex-1 items-start gap-3 hover:opacity-95"
-                  >
-                    {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img
-                      src={
-                        resolveDemoProjectCoverUrl(p.name, p.coverImageUrl) ||
-                        undefined
-                      }
-                      alt=""
-                      className="h-14 w-[4.5rem] shrink-0 rounded-md object-cover ring-1 ring-black/5"
-                      style={{ objectFit: "cover" }}
-                    />
-                    <div className="min-w-0 flex-1">
-                      <p className="truncate text-[13px] font-semibold text-[#111827]">
-                        {p.name}
-                      </p>
-                      <p className="text-[11px] text-[#6b7280]">
-                        {[
-                          money(p.constructionCost),
-                          p.completionYear,
-                          p.typology
-                            ? `${p.typology.charAt(0).toUpperCase()}${p.typology.slice(1)} facility`
-                            : p.ownerClient,
-                        ]
-                          .filter(Boolean)
-                          .join(" · ")}
-                      </p>
-                      <ProjectEvidence p={p} />
-                      <span className="mt-1 inline-flex rounded-full bg-[#e6f6ec] px-1.5 py-0.5 text-[10px] font-medium text-[#0d6b3a]">
-                        Relevant experience
-                      </span>
-                    </div>
-                    <ChevronRight className="mt-1 h-4 w-4 shrink-0 text-[#9ca3af]" />
-                  </Link>
-                </div>
-              </li>
-            ))}
+          <ul className="mt-1 divide-y divide-[#eceff1]">
+            {visibleProjects.map((p) => {
+              const cover = resolveDemoProjectCoverUrl(p.name, p.coverImageUrl);
+              const meta = [
+                money(p.constructionCost),
+                p.completionYear,
+                facilityLabel(p.typology) || p.ownerClient,
+              ]
+                .filter(Boolean)
+                .join(" · ");
+              const why =
+                p.hitDetails?.[0] ||
+                (p.explanation ? p.explanation.split(".")[0] : null);
+
+              return (
+                <li key={p.id} className="py-3 first:pt-3">
+                  <div className="flex items-center gap-3">
+                    {canSelectForSf330 ? (
+                      <input
+                        type="checkbox"
+                        className="h-4 w-4 shrink-0 accent-[#12382d]"
+                        checked={selectedProjects.has(p.id)}
+                        onChange={(e) =>
+                          setSelectedProjects(
+                            toggle(selectedProjects, p.id, e.target.checked),
+                          )
+                        }
+                        aria-label={`Include ${p.name} in SF 330 draft`}
+                      />
+                    ) : null}
+                    <Link
+                      href={`/projects/${p.id}`}
+                      className="flex min-w-0 flex-1 items-center gap-3 hover:opacity-95"
+                    >
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img
+                        src={cover || undefined}
+                        alt=""
+                        className="h-[3.25rem] w-[4.75rem] shrink-0 rounded-[10px] object-cover bg-[#eef1ef]"
+                        style={{ objectFit: "cover" }}
+                      />
+                      <div className="min-w-0 flex-1">
+                        <p className="truncate text-[13px] font-semibold leading-snug text-[#111827]">
+                          {p.name}
+                        </p>
+                        <p className="mt-0.5 truncate text-[12px] text-[#6b7280]">
+                          {meta}
+                        </p>
+                        {projectLayout === "detailed" && why ? (
+                          <p className="mt-1 line-clamp-2 text-[11px] leading-snug text-[#4b5563]">
+                            {why}
+                            {p.isSynthetic ? " · Synthetic demo data" : ""}
+                          </p>
+                        ) : null}
+                      </div>
+                      <ChevronRight className="h-4 w-4 shrink-0 text-[#c4c9c6]" />
+                    </Link>
+                  </div>
+                </li>
+              );
+            })}
           </ul>
         )
       ) : people.length === 0 ? (
@@ -284,10 +284,10 @@ export function MatchingAssetsTabs({
           </Link>
         </p>
       ) : (
-        <ul className="mt-3 space-y-2.5">
+        <ul className="mt-1 divide-y divide-[#eceff1]">
           {visiblePeople.map((p) => (
-            <li key={p.id}>
-              <div className="flex items-start gap-3 rounded-lg border border-[#eef0ee] p-2.5">
+            <li key={p.id} className="py-3">
+              <div className="flex items-start gap-3">
                 {canSelectForSf330 ? (
                   <input
                     type="checkbox"
@@ -317,7 +317,7 @@ export function MatchingAssetsTabs({
                     </p>
                     <PersonEvidence p={p} />
                   </div>
-                  <ChevronRight className="mt-1 h-4 w-4 shrink-0 text-[#9ca3af]" />
+                  <ChevronRight className="mt-1 h-4 w-4 shrink-0 text-[#c4c9c6]" />
                 </Link>
               </div>
             </li>
@@ -326,14 +326,17 @@ export function MatchingAssetsTabs({
       )}
 
       {tab === "projects" && visibleProjects.length > 0 ? (
-        <p className="mt-2 text-[10px] text-[#9ca3af]">
+        <p className="mt-1 text-[11px] leading-snug text-[#9ca3af]">
           Illustrative photographic references, not verified photographs of the
           named projects.
         </p>
       ) : null}
 
       {canSelectForSf330 && createSf330 ? (
-        <form action={createSf330} className="mt-3 flex flex-wrap items-center gap-2">
+        <form
+          action={createSf330}
+          className="mt-3 flex flex-wrap items-center gap-2"
+        >
           {Array.from(selectedProjects).map((id) => (
             <input key={`p-${id}`} type="hidden" name="projectId" value={id} />
           ))}
