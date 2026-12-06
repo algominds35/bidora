@@ -4,25 +4,27 @@ import { redirect } from "next/navigation";
 import { Briefcase, Compass, Sparkles, Target } from "lucide-react";
 import { getSession } from "@/lib/auth/session";
 import {
-  listDiscoverOpportunitiesDurable,
+  listDiscoverOpportunitiesPageDurable,
   listSearchProfiles,
   profileToFilters,
 } from "@/lib/queries/opportunities";
 import { eligibilityFailCountsByOpportunity } from "@/lib/queries/library";
 import { OpportunitiesTable } from "@/components/opportunities/opportunities-table";
+import { DiscoverPagination } from "@/components/opportunities/discover-pagination";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { KpiCard } from "@/components/ui/kpi-card";
-import { aiConfigured, samGovConfigured } from "@/lib/auth/config";
+import { aiConfigured } from "@/lib/auth/config";
 import { SyncSamForm } from "@/components/opportunities/sync-sam-form";
 import { LoadSampleNoticesForm } from "@/components/opportunities/load-sample-notices-form";
 import { UsFlag } from "@/components/ui/us-flag";
+import { DISCOVER_PAGE_SIZE } from "@/lib/db/neon-opportunities";
 
-/** Allow SAM sync server actions enough time without hanging forever. */
-export const maxDuration = 60;
+/** Nationwide bulk Sync needs a longer serverless budget. */
+export const maxDuration = 120;
 
 const US_STATES = [
   "AL","AK","AZ","AR","CA","CO","CT","DE","FL","GA","HI","ID","IL","IN","IA",
@@ -52,9 +54,17 @@ async function DiscoverBody({
   const state = typeof sp.state === "string" ? sp.state : undefined;
   const naics = typeof sp.naics === "string" ? sp.naics : undefined;
   const source = typeof sp.source === "string" ? sp.source : undefined;
+  const pageRaw = typeof sp.page === "string" ? Number(sp.page) : 1;
+  const page = Number.isFinite(pageRaw) && pageRaw > 0 ? Math.floor(pageRaw) : 1;
 
   let profiles: ReturnType<typeof listSearchProfiles> = [];
-  let rows: Awaited<ReturnType<typeof listDiscoverOpportunitiesDurable>> = [];
+  let rows: Awaited<
+    ReturnType<typeof listDiscoverOpportunitiesPageDurable>
+  >["rows"] = [];
+  let total = 0;
+  let pageSize = DISCOVER_PAGE_SIZE;
+  let live = 0;
+  let synthetic = 0;
   let failCounts: Record<string, number> = {};
   let loadError: string | null = null;
 
@@ -74,9 +84,20 @@ async function DiscoverBody({
             : [],
         };
 
-    rows = await listDiscoverOpportunitiesDurable(session.orgId, filters);
-    if (source === "live") rows = rows.filter((r) => !r.isSynthetic);
-    if (source === "demo") rows = rows.filter((r) => r.isSynthetic);
+    const pageResult = await listDiscoverOpportunitiesPageDurable(
+      session.orgId,
+      filters,
+      {
+        page,
+        pageSize: DISCOVER_PAGE_SIZE,
+        source: source === "live" || source === "demo" ? source : undefined,
+      },
+    );
+    rows = pageResult.rows;
+    total = pageResult.total;
+    pageSize = pageResult.pageSize;
+    live = pageResult.live;
+    synthetic = pageResult.synthetic;
 
     try {
       failCounts = eligibilityFailCountsByOpportunity(session.orgId);
@@ -98,7 +119,6 @@ async function DiscoverBody({
       (naics && naics.trim()),
   );
 
-  const samReady = samGovConfigured();
   // Fit uses stored library score — same definition as Overview / Pipeline.
   const strongFit = rows.filter(
     (r) => r.fitScore != null && r.fitScore >= 70,
@@ -107,8 +127,6 @@ async function DiscoverBody({
   const strongMatch = hasActiveFilters
     ? rows.filter((r) => (r.matchScore ?? 0) >= 70).length
     : null;
-  const synthetic = rows.filter((r) => r.isSynthetic).length;
-  const live = rows.filter((r) => !r.isSynthetic).length;
 
   return (
     <div className="space-y-3 animate-fade-up">
@@ -122,7 +140,8 @@ async function DiscoverBody({
             <span className="inline-flex items-center gap-1">
               <UsFlag /> SAM.gov
             </span>{" "}
-            live ingest only with an API key — synthetic rows stay labeled.
+            Sync uses the public SAM daily extract (nationwide A/E). Discover
+            searches your Postgres store — not the SAM API per query.
           </p>
         </div>
         <div className="flex items-center gap-1.5">
@@ -162,15 +181,15 @@ async function DiscoverBody({
       <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-4">
         <KpiCard
           label="Total Opportunities"
-          value={String(rows.length)}
+          value={String(total)}
           icon={Briefcase}
-          hint={`${live} live · ${synthetic} demo`}
+          hint={`${live} live · ${synthetic} demo · ${pageSize}/page`}
         />
         <KpiCard
           label="Strong fit"
           value={String(strongFit)}
           icon={Sparkles}
-          hint="Stored Fit ≥ 70 (same as Pipeline)"
+          hint="On this page · Fit ≥ 70"
         />
         <KpiCard
           label={hasActiveFilters ? "Strong match" : "Live notices"}
@@ -180,20 +199,18 @@ async function DiscoverBody({
           icon={Target}
           hint={
             hasActiveFilters
-              ? "Profile/filter Match ≥ 70"
-              : "Non-synthetic records"
+              ? "Profile/filter Match ≥ 70 (this page)"
+              : "Non-synthetic records (all pages)"
           }
         />
         <KpiCard
           label="SAM.gov"
-          value={samReady ? "Connected" : "Setup"}
+          value="Bulk extract"
           icon={Compass}
           hint={
-            samReady
-              ? aiConfigured()
-                ? "API + AI keys present"
-                : "API key present"
-              : "Add SAM_GOV_API_KEY"
+            aiConfigured()
+              ? "Daily CSV sync · AI analyze gated"
+              : "Daily CSV sync · heuristic analyze"
           }
         />
       </div>
@@ -266,34 +283,25 @@ async function DiscoverBody({
           </Link>
         ))}
         <div className="ml-auto">
-          {samReady ? (
-            // Only one Sync control when the table has rows; empty state owns Sync below.
-            rows.length > 0 ? (
-              <SyncSamForm compact />
-            ) : (
-              <Badge variant="outline">Sync below</Badge>
-            )
+          {total > 0 ? (
+            <SyncSamForm compact />
           ) : (
-            <Badge variant="warn">SAM key needed for live sync</Badge>
+            <Badge variant="outline">Sync below</Badge>
           )}
         </div>
       </div>
 
-      {rows.length === 0 ? (
+      {total === 0 ? (
         <EmptyState
           title={
             loadError
               ? "Discover temporarily unavailable"
               : "No opportunities in this workspace yet"
           }
-          description={
-            samReady
-              ? "Sync pulls the official SAM.gov daily contract-opportunities extract (no API daily quota), then saves matches here. If Sync is cooling down from an old API 429, wait it out or use sample notices."
-              : "Sync still works via the public SAM daily extract. Create a manual opportunity or use Enter demo workspace if needed."
-          }
+          description="Sync pulls active nationwide A/E notices from the official SAM.gov daily CSV extract (no Opportunities API quota). Up to 3,000 genuine matches are saved to Postgres."
           action={
             <div className="flex w-full max-w-md flex-col items-center gap-3">
-              {samReady ? <SyncSamForm /> : null}
+              <SyncSamForm />
               <LoadSampleNoticesForm />
               <Link href="/opportunities/new">
                 <Button size="sm" variant="outline">
@@ -310,28 +318,54 @@ async function DiscoverBody({
           }
         />
       ) : (
-        <Suspense fallback={<Skeleton className="h-48 w-full" />}>
-          <OpportunitiesTable
-            mode="discover"
-            showMatch={hasActiveFilters}
-            data={rows.map((r) => ({
-              id: r.id,
-              title: r.title,
-              agency: r.agency,
-              location: r.location,
-              stage: r.stage,
-              dueAt: r.dueAt,
-              fitScore: r.fitScore,
-              matchScore: r.matchScore,
-              sourceId: r.sourceId,
-              isSynthetic: Boolean(r.isSynthetic),
-              noticeType: r.noticeType,
-              externalId: r.externalId,
-              summary: r.summary,
-              eligibilityFailCount: failCounts[r.id] || 0,
-            }))}
+        <div className="space-y-2">
+          <DiscoverPagination
+            page={page}
+            pageSize={pageSize}
+            total={total}
+            params={{
+              profile: profileId,
+              q,
+              state,
+              naics,
+              source,
+            }}
           />
-        </Suspense>
+          <Suspense fallback={<Skeleton className="h-48 w-full" />}>
+            <OpportunitiesTable
+              mode="discover"
+              showMatch={hasActiveFilters}
+              data={rows.map((r) => ({
+                id: r.id,
+                title: r.title,
+                agency: r.agency,
+                location: r.location,
+                stage: r.stage || "new",
+                dueAt: r.dueAt ?? null,
+                fitScore: r.fitScore ?? null,
+                matchScore: r.matchScore,
+                sourceId: r.sourceId,
+                isSynthetic: Boolean(r.isSynthetic),
+                noticeType: r.noticeType,
+                externalId: r.externalId ?? null,
+                summary: r.summary,
+                eligibilityFailCount: failCounts[r.id] || 0,
+              }))}
+            />
+          </Suspense>
+          <DiscoverPagination
+            page={page}
+            pageSize={pageSize}
+            total={total}
+            params={{
+              profile: profileId,
+              q,
+              state,
+              naics,
+              source,
+            }}
+          />
+        </div>
       )}
     </div>
   );

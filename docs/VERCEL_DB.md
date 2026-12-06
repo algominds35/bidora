@@ -41,16 +41,27 @@ the Vercel dashboard (or your password manager → Vercel).
 4. Open **Discover** → wait if you recently hit SAM **429** → **Sync SAM.gov** once.
 5. Reload Discover on a hard refresh — rows should still be there (unlike `/tmp`).
 
-## 4. SAM.gov HTTP 429
+## 4. Nationwide SAM Sync (bulk CSV)
+
+Discover **Sync** and the daily cron (`/api/cron/sam-sync` in `vercel.json`,
+06:00 UTC) pull the public Contract Opportunities CSV extract — **not** the
+Opportunities API — and upsert up to **3,000** active A/E-relevant notices into
+Neon. Customer keyword/state/NAICS search runs against Postgres only (50 per page).
+
+Optional: set `CRON_SECRET` and send `Authorization: Bearer …` on cron routes.
+Analysis jobs drain via `/api/cron/analyze-opportunities` (heuristic first;
+OpenAI capped per org/day).
+
+## 5. SAM.gov HTTP 429 (API fallback only)
 
 `SAM.gov request failed… (HTTP 429)` means the **SAM.gov API rate-limited**
-your key — Bidora is connected; SAM is asking you to slow down.
+your key. Primary Sync no longer depends on that API.
 
-- Wait **1–2 minutes**.
-- Click **Sync SAM.gov** **once** (do not mash the button).
+- Prefer **Sync SAM.gov** (daily extract) — no API quota.
+- If you still use the API path elsewhere, wait **1–2 minutes** and try once.
 - Broader or fewer Syncs reduce 429s.
 
-## 5. Local development
+## 6. Local development
 
 Leave `DATABASE_DRIVER=sqlite` (or unset) in `.env.local`. Neon is for
 Vercel durability; local SQLite is fine for day-to-day coding.

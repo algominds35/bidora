@@ -13,7 +13,6 @@ import {
   searchProfiles,
 } from "@/lib/db/schema";
 import { storeAndQueueDocument } from "@/lib/documents/ingest";
-import { samGovAdapter } from "@/lib/integrations/procurement/sam/client";
 import type { NormalizedOpportunity } from "@/lib/integrations/procurement/types";
 import { upsertOpportunityForOrg } from "@/lib/opportunities/upsert";
 import { OPPORTUNITY_STAGES } from "@/lib/constants";
@@ -317,137 +316,52 @@ export async function syncSamGovSearch(
     reconcileDbSession(session);
 
     const keywords =
-      String(formData.get("keywords") || "").trim() ||
-      "architecture engineering";
+      String(formData.get("keywords") || "").trim() || undefined;
+    const full =
+      String(formData.get("full") || "1").trim() !== "0" &&
+      String(formData.get("preview") || "").trim() !== "1";
 
     /**
-     * Primary path: public daily bulk CSV (Data Services) — no API key, no
-     * Opportunities API daily quota. Fallback: Opportunities API when keyed.
-     * See https://sam.gov/data-services and open.gsa.gov Opportunities API docs.
+     * Nationwide A/E via public daily bulk CSV only (no Opportunities API for
+     * customer Sync — avoids 429 and keeps Discover search on Postgres).
+     * Soft-capped at BULK_IMPORT_SOFT_CAP genuine matches.
      */
-    let items: import("@/lib/integrations/procurement/types").NormalizedOpportunity[] =
-      [];
-    let ingestSource: "bulk_csv" | "opportunities_api" = "bulk_csv";
-    let bulkScanned = 0;
+    const { ingestSamBulkNationwide } = await import(
+      "@/lib/opportunities/sam-bulk-ingest"
+    );
+    const { neonOpportunitiesEnabled } = await import(
+      "@/lib/db/neon-opportunities"
+    );
+    const { BULK_IMPORT_SOFT_CAP } = await import(
+      "@/lib/integrations/procurement/sam/bulk-csv"
+    );
 
+    const result = await ingestSamBulkNationwide(
+      {
+        orgId: session.orgId,
+        orgName: session.orgName,
+        orgSlug: session.orgSlug,
+        actorUserId: session.userId,
+      },
+      {
+        keywords,
+        limit: BULK_IMPORT_SOFT_CAP,
+        maxScan: 120_000,
+        timeoutMs: full ? 110_000 : 45_000,
+        fullFile: full,
+        filterMode: keywords ? "keywords" : "ae_strict",
+        queueAnalysis: true,
+      },
+    );
+
+    // Drain a small analyze batch inline so new Syncs get heuristic Fit soon.
     try {
-      const { searchSamBulkCsv } = await import(
-        "@/lib/integrations/procurement/sam/bulk-csv"
+      const { drainOpportunityAnalyzeQueue } = await import(
+        "@/lib/opportunities/opportunity-analyze"
       );
-      const bulk = await searchSamBulkCsv({
-        keywords,
-        limit: 25,
-        maxScan: 2500,
-        timeoutMs: 25_000,
-      });
-      items = bulk.items;
-      bulkScanned = bulk.scanned;
-      ingestSource = "bulk_csv";
-    } catch (bulkErr) {
-      const bulkMsg =
-        bulkErr instanceof Error ? bulkErr.message : String(bulkErr);
-      console.error("[bidora] sam bulk csv failed; trying Opportunities API", bulkMsg);
-      if (!samGovAdapter.configured()) {
-        return {
-          error: `SAM daily extract failed (${bulkMsg.slice(0, 120)}). Try Load sample notices, or Sync again in a minute.`,
-        };
-      }
-      const page = await samGovAdapter.search({
-        keywords,
-        limit: 25,
-        offset: 0,
-      });
-      if (page.meta.message && page.items.length === 0) {
-        return {
-          error: `${page.meta.message} (daily extract also failed: ${bulkMsg.slice(0, 80)})`,
-        };
-      }
-      items = page.items;
-      ingestSource = "opportunities_api";
-    }
-
-    if (items.length === 0) {
-      return {
-        error:
-          ingestSource === "bulk_csv"
-            ? `SAM daily extract scanned ${bulkScanned} notices but found 0 matches for “${keywords}”. Try broader keywords.`
-            : "SAM.gov returned 0 notices for those keywords. Try broader terms (e.g. architecture, engineering).",
-      };
-    }
-
-    const {
-      ensureNeonOrgScaffold,
-      neonOpportunitiesEnabled,
-      upsertNeonOpportunityForOrg,
-    } = await import("@/lib/db/neon-opportunities");
-    let useNeon = neonOpportunitiesEnabled();
-    if (useNeon) {
-      try {
-        await ensureNeonOrgScaffold({
-          orgId: session.orgId,
-          orgName: session.orgName,
-          orgSlug: session.orgSlug,
-        });
-      } catch (neonErr) {
-        console.error(
-          "[bidora] neon scaffold failed; continuing with SQLite",
-          neonErr instanceof Error ? neonErr.message : neonErr,
-        );
-        useNeon = false;
-      }
-    }
-
-    let created = 0;
-    let duplicates = 0;
-    let failed = 0;
-    for (const item of items) {
-      const liveItem = { ...item, isSynthetic: false as const };
-      try {
-        let saved = false;
-        if (useNeon) {
-          try {
-            const result = await upsertNeonOpportunityForOrg(
-              session.orgId,
-              liveItem,
-              { stage: "new" },
-            );
-            if (result.created) created += 1;
-            if (result.duplicate) duplicates += 1;
-            saved = true;
-            try {
-              upsertOpportunityForOrg(session.orgId, liveItem, {
-                actorUserId: session.userId,
-                stage: "new",
-              });
-            } catch {
-              /* ignore sqlite mirror */
-            }
-          } catch (neonUpsertErr) {
-            console.error(
-              "[bidora] neon upsert failed; sqlite fallback",
-              neonUpsertErr instanceof Error
-                ? neonUpsertErr.message
-                : neonUpsertErr,
-            );
-            useNeon = false;
-          }
-        }
-        if (!saved) {
-          const result = upsertOpportunityForOrg(session.orgId, liveItem, {
-            actorUserId: session.userId,
-            stage: "new",
-          });
-          if (result.created) created += 1;
-          if (result.duplicate) duplicates += 1;
-        }
-      } catch (err) {
-        failed += 1;
-        console.error(
-          "[bidora] sam upsert failed",
-          item.externalId,
-          err instanceof Error ? err.message : err,
-        );
-      }
+      await drainOpportunityAnalyzeQueue(15);
+    } catch {
+      /* cron will finish the rest */
     }
 
     try {
@@ -460,13 +374,17 @@ export async function syncSamGovSearch(
           entityType: "opportunity",
           entityId: null,
           meta: JSON.stringify({
-            created,
-            duplicates,
-            failed,
-            keywords,
-            ingestSource,
-            bulkScanned,
-            total: items.length,
+            created: result.created,
+            updated: result.updated,
+            failed: result.failed,
+            keywords: keywords || null,
+            ingestSource: result.source,
+            bulkScanned: result.scanned,
+            matchedTotal: result.matchedTotal,
+            imported: result.imported,
+            analyzeQueued: result.analyzeQueued,
+            fullFile: full,
+            limit: result.limit,
           }),
         })
         .run();
@@ -481,22 +399,19 @@ export async function syncSamGovSearch(
     revalidatePath("/opportunities/discover");
     revalidatePath("/overview");
 
-    if (created + duplicates === 0) {
+    if (result.imported === 0) {
       return {
         error:
-          failed > 0
-            ? `SAM returned ${items.length} notices but none could be saved (${failed} failed). Try Sync again.`
-            : "SAM sync saved 0 notices. Try Sync again.",
+          result.failed > 0
+            ? `SAM extract found matches but none could be saved (${result.failed} failed). Try Sync again.`
+            : `SAM daily extract scanned ${result.scanned} notices but found 0 active A/E matches. Try Sync again shortly.`,
       };
     }
 
-    const via =
-      ingestSource === "bulk_csv"
-        ? "daily extract"
-        : "Opportunities API";
+    const useNeon = neonOpportunitiesEnabled();
     return {
       ok: true,
-      message: `SAM.gov sync (${via}): ${created} new, ${duplicates} updated${failed ? `, ${failed} failed` : ""}${useNeon ? " · Neon" : ""}.`,
+      message: `SAM.gov sync (daily extract): ${result.created} new, ${result.updated} updated · ${result.imported} imported / ${result.matchedTotal} A/E matched (cap ${result.limit})${result.failed ? ` · ${result.failed} failed` : ""}${result.analyzeQueued ? ` · ${result.analyzeQueued} queued for analysis` : ""}${useNeon ? " · Neon" : ""}.`,
     };
   } catch (err) {
     console.error(

@@ -163,13 +163,22 @@ export async function ensureNeonSchema(): Promise<{
     await sql`create index if not exists opportunities_org_idx on opportunities(org_id)`;
     await sql`create unique index if not exists opportunities_org_source_ext
       on opportunities(org_id, source_id, external_id)`;
+    await sql`create index if not exists opportunities_org_posted_idx
+      on opportunities(org_id, posted_at desc nulls last)`;
+    await sql`create index if not exists opportunities_org_stage_due_idx
+      on opportunities(org_id, stage, due_at)`;
+    await sql`create index if not exists opportunities_org_synthetic_idx
+      on opportunities(org_id, is_synthetic)`;
     await sql`insert into schema_migrations (id) values ('neon_core_v1')
       on conflict (id) do nothing`;
     await sql`insert into schema_migrations (id) values ('neon_opportunities_v2')
       on conflict (id) do nothing`;
+    await sql`insert into schema_migrations (id) values ('neon_opportunities_v3_indexes')
+      on conflict (id) do nothing`;
     return {
       ok: true,
-      detail: "Neon schema ensured (neon_core_v1 + neon_opportunities_v2)",
+      detail:
+        "Neon schema ensured (neon_core_v1 + neon_opportunities_v2 + v3_indexes)",
     };
   } catch (err) {
     return {

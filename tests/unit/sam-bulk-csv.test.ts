@@ -1,10 +1,34 @@
 import { describe, expect, it } from "vitest";
 import {
+  BULK_IMPORT_SOFT_CAP,
   mapBulkCsvRow,
   splitCsvLine,
+  __test,
 } from "@/lib/integrations/procurement/sam/bulk-csv";
 
 describe("SAM bulk CSV helpers", () => {
+  it("soft-caps nationwide import at 3000", () => {
+    expect(BULK_IMPORT_SOFT_CAP).toBe(3000);
+  });
+
+  it("ae_strict requires NAICS or A/E title, not unrelated keywords", () => {
+    const row = {
+      Title: "Office supplies procurement",
+      Description: "Paper and pens",
+      NaicsCode: "424120",
+    };
+    expect(__test.matchesFilters(row, "architecture engineering", "ae_strict")).toBe(
+      false,
+    );
+    expect(
+      __test.matchesFilters(
+        { ...row, Title: "A/E Design Services Clinic", NaicsCode: "541310" },
+        undefined,
+        "ae_strict",
+      ),
+    ).toBe(true);
+  });
+
   it("splits quoted CSV fields with commas", () => {
     const cols = splitCsvLine(
       `"abc","Title, with comma","Sol1","DEPT",,,,,,"2026-12-01 10:00:00"`,

@@ -1,0 +1,12 @@
+{
+  "crons": [
+    {
+      "path": "/api/cron/sam-sync",
+      "schedule": "0 6 * * *"
+    },
+    {
+      "path": "/api/cron/analyze-opportunities",
+      "schedule": "15,45 * * * *"
+    }
+  ]
+}

@@ -94,6 +94,11 @@ function scoreAndFilterDiscoverRows<
     noticeType: string | null;
     dismissedAt: string | null;
     sourceId: string;
+    stage?: string;
+    dueAt?: string | null;
+    fitScore?: number | null;
+    isSynthetic?: boolean;
+    externalId?: string | null;
   },
 >(
   orgId: string,
@@ -174,43 +179,132 @@ export async function listDiscoverOpportunitiesDurable(
     sourceId?: string;
   } = {},
 ) {
+  const page = await listDiscoverOpportunitiesPageDurable(orgId, filters, {
+    page: 1,
+    pageSize: 10_000,
+  });
+  return page.rows;
+}
+
+export type DiscoverPageResult = {
+  rows: ReturnType<typeof scoreAndFilterDiscoverRows>;
+  total: number;
+  page: number;
+  pageSize: number;
+  live: number;
+  synthetic: number;
+};
+
+/**
+ * Server-side Discover page (default 50). When keyword/state/naics filters are
+ * active, scores in memory over a larger Neon window then slices — still no
+ * SAM.gov API calls for customer search.
+ */
+export async function listDiscoverOpportunitiesPageDurable(
+  orgId: string,
+  filters: SearchProfileFilters & {
+    includeDismissed?: boolean;
+    sourceId?: string;
+  } = {},
+  paging: {
+    page?: number;
+    pageSize?: number;
+    source?: "live" | "demo";
+  } = {},
+): Promise<DiscoverPageResult> {
   const {
+    DISCOVER_PAGE_SIZE,
     neonOpportunitiesEnabled,
     listNeonOpportunitiesForOrg,
+    listNeonOpportunitiesPageForOrg,
+    countNeonOpportunitiesForOrg,
     promoteSqliteOpportunitiesToNeon,
   } = await import("@/lib/db/neon-opportunities");
+
+  const pageSize = Math.min(
+    Math.max(paging.pageSize ?? DISCOVER_PAGE_SIZE, 1),
+    100,
+  );
+  const page = Math.max(paging.page ?? 1, 1);
+  const offset = (page - 1) * pageSize;
+  const hasStructuredFilters = Boolean(
+    (filters.keywords && filters.keywords.trim()) ||
+      filters.naics?.length ||
+      filters.states?.length,
+  );
+
   if (neonOpportunitiesEnabled()) {
     try {
-      let neonRows = await listNeonOpportunitiesForOrg(orgId);
-      if (neonRows.length === 0) {
+      // Heal empty Neon from this instance's SQLite once.
+      const counts = await countNeonOpportunitiesForOrg(orgId);
+      if (counts.total === 0) {
         const sqliteAll = db
           .select()
           .from(opportunities)
           .where(eq(opportunities.orgId, orgId))
           .all();
         if (sqliteAll.length > 0) {
-          const promoted = await promoteSqliteOpportunitiesToNeon(
-            orgId,
-            sqliteAll,
-          );
-          if (promoted > 0) {
-            neonRows = await listNeonOpportunitiesForOrg(orgId);
-          } else {
-            return scoreAndFilterDiscoverRows(orgId, sqliteAll, filters);
-          }
+          await promoteSqliteOpportunitiesToNeon(orgId, sqliteAll);
         }
       }
-      if (neonRows.length > 0) {
-        return scoreAndFilterDiscoverRows(orgId, neonRows, filters);
+
+      if (hasStructuredFilters) {
+        // Filters need Match scoring — pull a bounded working set, filter, page.
+        const neonRows = await listNeonOpportunitiesForOrg(orgId);
+        let scored = scoreAndFilterDiscoverRows(orgId, neonRows, filters);
+        if (paging.source === "live") {
+          scored = scored.filter((r) => !r.isSynthetic);
+        } else if (paging.source === "demo") {
+          scored = scored.filter((r) => r.isSynthetic);
+        }
+        const total = scored.length;
+        const live = scored.filter((r) => !r.isSynthetic).length;
+        const synthetic = total - live;
+        return {
+          rows: scored.slice(offset, offset + pageSize),
+          total,
+          page,
+          pageSize,
+          live,
+          synthetic,
+        };
       }
+
+      const { rows, total } = await listNeonOpportunitiesPageForOrg(orgId, {
+        limit: pageSize,
+        offset,
+        source: paging.source,
+      });
+      const tallies = await countNeonOpportunitiesForOrg(orgId);
+      const scored = scoreAndFilterDiscoverRows(orgId, rows, filters);
+      return {
+        rows: scored,
+        total: paging.source ? total : tallies.total,
+        page,
+        pageSize,
+        live: tallies.live,
+        synthetic: tallies.synthetic,
+      };
     } catch (err) {
       console.error(
-        "[bidora] neon discover list failed; falling back to SQLite",
+        "[bidora] neon discover page failed; falling back to SQLite",
         err instanceof Error ? err.message : err,
       );
     }
   }
-  return listDiscoverOpportunities(orgId, filters);
+
+  let all = listDiscoverOpportunities(orgId, filters);
+  if (paging.source === "live") all = all.filter((r) => !r.isSynthetic);
+  if (paging.source === "demo") all = all.filter((r) => r.isSynthetic);
+  const live = all.filter((r) => !r.isSynthetic).length;
+  return {
+    rows: all.slice(offset, offset + pageSize),
+    total: all.length,
+    page,
+    pageSize,
+    live,
+    synthetic: all.length - live,
+  };
 }
 
 export function getOpportunity(orgId: string, id: string) {
