@@ -126,6 +126,7 @@ export async function saveOpportunityToPipeline(
   const neonOn = neonOpportunitiesEnabled();
   let neonSaved = false;
   let neonError: string | null = null;
+  let sqliteError: string | null = null;
 
   if (neonOn) {
     try {
@@ -156,73 +157,74 @@ export async function saveOpportunityToPipeline(
     }
   }
 
-  const neonAuthFailed = Boolean(
+  const neonUnusable = Boolean(
     neonError &&
-      /password authentication failed|authentication failed|28P01|invalid.?password/i.test(
+      /password authentication failed|authentication failed|28P01|invalid.?password|ECONNREFUSED|ENOTFOUND|timeout|does not exist|connection/i.test(
         neonError,
       ),
   );
 
-  // Always mirror to SQLite. If Neon auth is broken, SQLite is the only way
-  // Save can succeed until DATABASE_URL is fixed + redeployed.
-  if (row) {
+  // Mirror to SQLite whenever Neon didn't stick — Discover rows often only
+  // exist in Neon (or another instance), so upsert by SAM externalId.
+  if (!neonSaved) {
     try {
-      db.update(opportunities)
-        .set({
-          stage: safeStage,
-          savedAt: new Date().toISOString(),
-          dismissedAt: null,
-          ownerMemberId: session.memberId,
-          updatedAt: new Date().toISOString(),
-        })
-        .where(eq(opportunities.id, opportunityId))
-        .run();
-      if (!neonOn || neonAuthFailed || !neonSaved) savedSomewhere = true;
-    } catch {
-      /* ignore */
-    }
-  } else if (snap.externalId && (!neonOn || neonAuthFailed || !neonSaved)) {
-    try {
-      const { upsertOpportunityForOrg } = await import(
-        "@/lib/opportunities/upsert"
-      );
-      const local = upsertOpportunityForOrg(
-        session.orgId,
-        {
-          sourceId: snap.sourceId,
-          externalId: snap.externalId,
-          title: snap.title,
-          agency: snap.agency,
-          location: snap.location,
-          dueAt: snap.dueAt,
-          noticeType: snap.noticeType,
-          summary: snap.summary,
-          isSynthetic: snap.isSynthetic,
-        },
-        { actorUserId: session.userId, stage: safeStage },
-      );
-      durableId = local.id;
-      savedSomewhere = true;
-    } catch (err) {
-      console.error(
-        "[bidora] sqlite save mirror failed",
-        err instanceof Error ? err.message : err,
-      );
-    }
-  }
+      const { ensureDemoReady, reconcileDbSession } = await import("@/lib/db");
+      ensureDemoReady();
+      reconcileDbSession(session);
 
-  if (neonOn && !neonSaved && !neonAuthFailed) {
-    return {
-      error: neonError
-        ? `Could not save to Pipeline (Neon): ${neonError}`
-        : "Could not save to Pipeline database. Sync SAM.gov, then Save again.",
-    };
+      if (row) {
+        db.update(opportunities)
+          .set({
+            stage: safeStage,
+            savedAt: new Date().toISOString(),
+            dismissedAt: null,
+            ownerMemberId: session.memberId,
+            updatedAt: new Date().toISOString(),
+          })
+          .where(eq(opportunities.id, opportunityId))
+          .run();
+        savedSomewhere = true;
+      } else if (snap.externalId) {
+        const { upsertOpportunityForOrg } = await import(
+          "@/lib/opportunities/upsert"
+        );
+        const local = upsertOpportunityForOrg(
+          session.orgId,
+          {
+            sourceId: snap.sourceId,
+            externalId: snap.externalId,
+            title: snap.title,
+            agency: snap.agency,
+            location: snap.location,
+            dueAt: snap.dueAt,
+            noticeType: snap.noticeType,
+            summary: snap.summary,
+            isSynthetic: snap.isSynthetic,
+          },
+          { actorUserId: session.userId, stage: safeStage },
+        );
+        durableId = local.id;
+        savedSomewhere = true;
+      } else {
+        sqliteError = "No SAM notice id to save locally.";
+      }
+    } catch (err) {
+      sqliteError =
+        err instanceof Error ? err.message.slice(0, 160) : "SQLite save failed";
+      console.error("[bidora] sqlite save mirror failed", sqliteError);
+    }
   }
 
   if (!savedSomewhere) {
+    const parts = [
+      neonError ? `Neon: ${neonError}` : null,
+      sqliteError ? `Local: ${sqliteError}` : null,
+    ].filter(Boolean);
     return {
       error:
-        "Could not save that notice. Sync SAM.gov again, then click Save.",
+        parts.length > 0
+          ? `Could not save to Pipeline. ${parts.join(" · ")} Fix DATABASE_URL (pooled) in Vercel if Neon password failed, Redeploy, Sync, then Save.`
+          : "Could not save that notice. Sync SAM.gov again, then click Save.",
     };
   }
 
@@ -230,19 +232,21 @@ export async function saveOpportunityToPipeline(
   revalidatePath("/opportunities/discover");
   revalidatePath(`/opportunities/${durableId}`);
 
-  if (neonAuthFailed) {
+  if (neonSaved) {
+    return { ok: true, message: "Saved to Pipeline." };
+  }
+
+  if (neonUnusable || neonError) {
     return {
       ok: true,
-      message:
-        "Saved on this server only — Neon password failed. Fix DATABASE_URL in Vercel (pooled URI from Neon), Redeploy, then Save again so Pipeline stays filled.",
+      message: `Saved on this server only${neonError ? ` (Neon: ${neonError.slice(0, 80)})` : ""}. Fix DATABASE_URL pooled URI in Vercel → Redeploy so Pipeline stays filled.`,
     };
   }
 
   return {
     ok: true,
-    message: neonSaved
-      ? "Saved to Pipeline."
-      : "Saved on this server only. Set Neon DATABASE_URL so Pipeline works across refresh.",
+    message:
+      "Saved on this server only. Set Neon DATABASE_URL so Pipeline works across refresh.",
   };
 }
 
