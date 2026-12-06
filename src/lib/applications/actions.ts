@@ -399,6 +399,177 @@ export async function saveApplicationSelections(
   return { ok: true, message: "Selections saved and sections re-populated from verified library." };
 }
 
+export async function updateSectionFields(
+  _prev: ActionState,
+  formData: FormData,
+): Promise<ActionState> {
+  const resolved = await resolveApplicationForMutation(formData);
+  if (!resolved.ok) return { error: resolved.error };
+  const { session, applicationId } = resolved;
+  const sectionKey = String(formData.get("sectionKey") || "");
+  const rawFields = String(formData.get("fieldsJson") || "{}");
+
+  const section = db
+    .select()
+    .from(applicationSections)
+    .where(
+      and(
+        eq(applicationSections.applicationId, applicationId),
+        eq(applicationSections.sectionKey, sectionKey),
+      ),
+    )
+    .get();
+  if (!section) return { error: "Section not found." };
+
+  const app = db
+    .select()
+    .from(applications)
+    .where(
+      and(
+        eq(applications.id, applicationId),
+        eq(applications.orgId, session.orgId!),
+      ),
+    )
+    .get();
+  if (!app) return { error: "Application not found." };
+  if (app.status === "final" || app.status === "submitted") {
+    return { error: "Finalized applications are locked." };
+  }
+
+  let patch: Record<string, unknown> = {};
+  try {
+    patch = JSON.parse(rawFields) as Record<string, unknown>;
+  } catch {
+    return { error: "Invalid field payload." };
+  }
+
+  // Never allow setting a fabricated signature through the form.
+  if (sectionKey === "sf330_i") {
+    delete patch.signed;
+    delete patch.signatureDate;
+    patch.signed = false;
+    patch.signatureDate = "";
+  }
+  if (sectionKey === "sf330_part2" && patch.signature) {
+    patch.signature = {
+      ...(typeof patch.signature === "object" && patch.signature
+        ? (patch.signature as Record<string, unknown>)
+        : {}),
+      signed: false,
+      signedAt: null,
+      note: "Signature intentionally blank — Bidora never fabricates signatures or certifications.",
+    };
+  }
+
+  const content = {
+    ...parseJson<Record<string, unknown>>(section.content, {}),
+    ...patch,
+  };
+
+  let verificationStatus = section.verificationStatus;
+  if (sectionKey === "sf330_h") {
+    verificationStatus = String(content.narrative || "").trim()
+      ? "unverified"
+      : "missing";
+  }
+  if (sectionKey === "sf330_b") {
+    verificationStatus = String(content.contactName || "").trim()
+      ? "unverified"
+      : "missing";
+  }
+  if (sectionKey === "sf330_i") {
+    verificationStatus = String(content.representativeName || "").trim()
+      ? "unverified"
+      : "missing";
+  }
+
+  db.update(applicationSections)
+    .set({
+      content: JSON.stringify(content),
+      verificationStatus,
+      source: sectionKey === "sf330_h" ? "user" : section.source,
+      updatedAt: new Date().toISOString(),
+    })
+    .where(eq(applicationSections.id, section.id))
+    .run();
+
+  revalidatePath(`/packages/${applicationId}`);
+  return { ok: true, message: "Section saved." };
+}
+
+export async function draftSectionHAction(
+  _prev: ActionState,
+  formData: FormData,
+): Promise<ActionState> {
+  const resolved = await resolveApplicationForMutation(formData);
+  if (!resolved.ok) return { error: resolved.error };
+  const { session, applicationId } = resolved;
+
+  const { draftSectionHNarrative } = await import(
+    "@/lib/applications/section-h-ai"
+  );
+  const result = await draftSectionHNarrative({
+    applicationId,
+    orgId: session.orgId!,
+  });
+  if (!result.ok || !result.narrative) {
+    return { error: result.error || "Could not draft Section H." };
+  }
+
+  const section = db
+    .select()
+    .from(applicationSections)
+    .where(
+      and(
+        eq(applicationSections.applicationId, applicationId),
+        eq(applicationSections.sectionKey, "sf330_h"),
+      ),
+    )
+    .get();
+  if (!section) return { error: "Section H not found — populate the package first." };
+
+  const content = parseJson<Record<string, unknown>>(section.content, {});
+  const next = {
+    ...content,
+    narrative: result.narrative,
+    aiDraft: result.narrative,
+    aiDraftAt: new Date().toISOString(),
+    aiModel: result.model || null,
+  };
+
+  db.update(applicationSections)
+    .set({
+      content: JSON.stringify(next),
+      verificationStatus: "unverified",
+      source: "user",
+      updatedAt: new Date().toISOString(),
+    })
+    .where(eq(applicationSections.id, section.id))
+    .run();
+
+  db.insert(auditLogs)
+    .values({
+      id: nanoid(),
+      orgId: session.orgId!,
+      actorUserId: session.userId,
+      action: "application.section_h_ai_draft",
+      entityType: "application",
+      entityId: applicationId,
+      meta: JSON.stringify({
+        model: result.model,
+        factCount: result.usedVerifiedFacts.length,
+      }),
+    })
+    .run();
+
+  revalidatePath(`/packages/${applicationId}`);
+  return {
+    ok: true,
+    message:
+      "AI draft inserted into Section H — review carefully before approval. No qualifications were invented.",
+  };
+}
+
 export async function updateSectionNarrative(
   _prev: ActionState,
   formData: FormData,

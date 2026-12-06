@@ -4,7 +4,6 @@ import { Suspense } from "react";
 import { getSession } from "@/lib/auth/session";
 import { getApplicationWorkspace } from "@/lib/queries/applications";
 import { removePartner } from "@/lib/applications/actions";
-import { SF330_SECTIONS } from "@/lib/applications/sf330";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -15,13 +14,12 @@ import {
   CardTitle,
 } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
-import { VerificationBadge } from "@/components/applications/verification-badge";
+import { Sf330Document } from "@/components/applications/sf330-document";
 import {
   ApprovalForm,
   ComplianceRefreshForm,
   ExportForms,
   FinalizeForm,
-  NarrativeForm,
   PartnerForm,
   SelectionsForm,
 } from "@/components/applications/application-forms";
@@ -243,55 +241,19 @@ async function WorkspaceBody({
       ) : null}
 
       {active === "sections" ? (
-        <div className="space-y-4">
-          <p className="text-sm text-[var(--charcoal)]/65">
-            Editable SF 330 Part I / II preview per GSA structure. Amber =
-            missing or unverified source data.
-          </p>
-          {ws.sections.map((section) => {
-            const def = SF330_SECTIONS.find((s) => s.key === section.sectionKey);
-            const highlight =
-              section.verificationStatus === "missing" ||
-              section.verificationStatus === "unverified";
-            return (
-              <Card
-                key={section.id}
-                className={highlight ? "border-amber-300/80 bg-amber-50/40" : undefined}
-                id={`section-${section.sectionKey}`}
-              >
-                <CardHeader className="flex-row items-start justify-between gap-3 space-y-0">
-                  <div>
-                    <CardTitle className="text-base">{section.title}</CardTitle>
-                    <CardDescription>
-                      {def?.description}
-                      {def ? ` · Part ${def.part}` : ""}
-                    </CardDescription>
-                  </div>
-                  <div className="flex gap-2">
-                    <VerificationBadge status={section.verificationStatus} />
-                    <Badge variant="outline">{section.source}</Badge>
-                  </div>
-                </CardHeader>
-                <CardContent className="space-y-3 text-sm">
-                  <SectionPreview
-                    sectionKey={section.sectionKey}
-                    content={section.contentParsed}
-                  />
-                  {section.sectionKey === "sf330_h" ? (
-                    <NarrativeForm
-                      applicationId={app.id}
-                      opportunityId={app.opportunityId}
-                      sectionKey="sf330_h"
-                      narrative={String(
-                        (section.contentParsed.narrative as string) || "",
-                      )}
-                    />
-                  ) : null}
-                </CardContent>
-              </Card>
-            );
-          })}
-        </div>
+        <Sf330Document
+          applicationId={app.id}
+          opportunityId={app.opportunityId}
+          isSynthetic={Boolean(opp?.isSynthetic)}
+          sections={ws.sections.map((section) => ({
+            id: section.id,
+            sectionKey: section.sectionKey,
+            title: section.title,
+            verificationStatus: section.verificationStatus,
+            source: section.source,
+            contentParsed: section.contentParsed,
+          }))}
+        />
       ) : null}
 
       {active === "compliance" ? (
@@ -543,129 +505,6 @@ async function WorkspaceBody({
   );
 }
 
-function SectionPreview({
-  sectionKey,
-  content,
-}: {
-  sectionKey: string;
-  content: Record<string, unknown>;
-}) {
-  if (sectionKey === "sf330_e") {
-    const personnel =
-      (content.personnel as Array<{
-        fullName: string;
-        title: string;
-        verificationStatus: string;
-        missingFields: string[];
-        licenses: unknown[];
-      }>) || [];
-    if (!personnel.length) {
-      return <p className="text-[var(--charcoal)]/55">No personnel selected.</p>;
-    }
-    return (
-      <ul className="space-y-2">
-        {personnel.map((p) => (
-          <li
-            key={p.fullName}
-            className={`rounded-md border px-3 py-2 ${
-              p.verificationStatus !== "verified"
-                ? "border-amber-300 bg-amber-50/60"
-                : "border-[var(--forest)]/10"
-            }`}
-          >
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <span className="font-medium">
-                {p.fullName} — {p.title || "(no title)"}
-              </span>
-              <VerificationBadge status={p.verificationStatus} />
-            </div>
-            <p className="text-xs text-[var(--charcoal)]/55">
-              Licenses on file:{" "}
-              {p.licenses?.length
-                ? JSON.stringify(p.licenses)
-                : "NONE — not invented"}
-            </p>
-            {p.missingFields?.length ? (
-              <p className="text-xs text-amber-800">
-                Missing: {p.missingFields.join(", ")}
-              </p>
-            ) : null}
-          </li>
-        ))}
-      </ul>
-    );
-  }
-
-  if (sectionKey === "sf330_f") {
-    const projects =
-      (content.projects as Array<{
-        name: string;
-        ownerClient: string | null;
-        completionYear: number | null;
-        verificationStatus: string;
-        missingFields: string[];
-        location: string;
-      }>) || [];
-    if (!projects.length) {
-      return <p className="text-[var(--charcoal)]/55">No projects selected.</p>;
-    }
-    return (
-      <ul className="space-y-2">
-        {projects.map((p) => (
-          <li
-            key={p.name}
-            className={`rounded-md border px-3 py-2 ${
-              p.verificationStatus !== "verified"
-                ? "border-amber-300 bg-amber-50/60"
-                : "border-[var(--forest)]/10"
-            }`}
-          >
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <span className="font-medium">{p.name}</span>
-              <VerificationBadge status={p.verificationStatus} />
-            </div>
-            <p className="text-xs text-[var(--charcoal)]/55">
-              {p.ownerClient || "No owner"} · {p.completionYear || "?"} ·{" "}
-              {p.location || "—"}
-            </p>
-            {p.missingFields?.length ? (
-              <p className="text-xs text-amber-800">
-                Missing: {p.missingFields.join(", ")}
-              </p>
-            ) : null}
-          </li>
-        ))}
-      </ul>
-    );
-  }
-
-  if (sectionKey === "sf330_part2") {
-    const sig = content.signature as { signed?: boolean; note?: string } | undefined;
-    return (
-      <div className="space-y-1">
-        <p>
-          {String(content.legalName || "")} · UEI {String(content.uei || "(missing)")}{" "}
-          · CAGE {String(content.cageCode || "(missing)")}
-        </p>
-        <p className="text-xs text-[var(--charcoal)]/55">
-          SAM {String(content.samStatus || "(missing)")} · Established{" "}
-          {String(content.yearEstablished || "—")} · Staff{" "}
-          {String(content.employeeCountBand || "—")}
-        </p>
-        <p className="rounded-md border border-dashed border-[var(--forest)]/25 bg-white px-3 py-2 text-xs text-[var(--charcoal)]/70">
-          Signature: {sig?.signed ? "SIGNED" : "BLANK"} —{" "}
-          {sig?.note || "left blank by design"}
-        </p>
-      </div>
-    );
-  }
-
-  return (
-    <pre className="overflow-x-auto rounded-md bg-white/70 p-3 text-xs text-[var(--charcoal)]/80">
-      {JSON.stringify(content, null, 2)}
-    </pre>
-  );
-}
 
 export default async function PackageDetailPage({
   params,
