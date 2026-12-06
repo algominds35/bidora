@@ -1,4 +1,3 @@
-import Image from "next/image";
 import Link from "next/link";
 import { BidoraLogo } from "@/components/brand/logo";
 import { Button } from "@/components/ui/button";
@@ -40,9 +39,9 @@ const HERO_FEATURES = [
     subtitle: "opportunities",
     icon: (
       <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="1.6">
-        <circle cx="12" cy="12" r="7" />
-        <circle cx="12" cy="12" r="3" />
-        <path d="M12 2v2M12 20v2M2 12h2M20 12h2" />
+        <circle cx="12" cy="12" r="7.25" />
+        <circle cx="12" cy="12" r="2.75" />
+        <path d="M12 3v2.25M12 18.75V21M3 12h2.25M18.75 12H21" />
       </svg>
     ),
   },
@@ -51,8 +50,8 @@ const HERO_FEATURES = [
     subtitle: "with your expertise",
     icon: (
       <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="1.6">
-        <rect x="4" y="4" width="10" height="10" rx="1.5" />
-        <rect x="10" y="10" width="10" height="10" rx="1.5" />
+        <rect x="3.5" y="3.5" width="10" height="10" rx="1.5" />
+        <rect x="10.5" y="10.5" width="10" height="10" rx="1.5" />
       </svg>
     ),
   },
@@ -61,165 +60,127 @@ const HERO_FEATURES = [
     subtitle: "with confidence",
     icon: (
       <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="1.6">
-        <path d="M7 3h7l4 4v14a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1z" />
-        <path d="M14 3v4h4M9 13l2 2 4-4" />
+        <path d="M7 3.5h6.5L18 8v12.5a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1V4.5a1 1 0 0 1 1-1z" />
+        <path d="M13.5 3.5V8H18M9 13.5l2 2 4-4" />
       </svg>
     ),
   },
 ] as const;
 
-function HeroCopy({
-  compact = false,
-}: {
-  compact?: boolean;
-}) {
-  return (
-    <div className={compact ? "max-w-xl" : "max-w-xl"}>
-      <div className="inline-flex max-w-full items-center gap-2 rounded-full border border-white/20 bg-black/15 px-3 py-1.5">
-        <UsFlag className="h-3 w-[18px] shrink-0" />
-        <span className="text-[10px] font-semibold uppercase tracking-[0.08em] text-white/90">
-          AI procurement software for architecture &amp; engineering firms
-        </span>
-      </div>
-
-      <h1 className="mt-6 font-display text-[clamp(2.1rem,4.4vw,3.55rem)] font-semibold leading-[1.05] tracking-tight">
-        <span className="text-white">Win more government contracts.</span>{" "}
-        <span className="text-[#b8f0c8]">Spend less time bidding.</span>
-      </h1>
-
-      <p className="mt-5 max-w-lg text-[15px] leading-relaxed text-white/80 md:text-[16px]">
-        Bidora finds the right government contracts, evaluates your firm&apos;s
-        qualifications and automates the preparation of your applications — all
-        in one intelligent procurement platform for American architecture and
-        engineering firms.
-      </p>
-
-      <div className="mt-8 flex flex-wrap items-center gap-3">
-        <a href="#demo">
-          <Button
-            size="lg"
-            className="h-11 rounded-md bg-[#b8f0c8] px-5 text-[14px] font-semibold text-[#12382d] hover:bg-white"
-          >
-            Book your personal demo
-          </Button>
-        </a>
-        <form action={enterDemoWorkspace}>
-          <Button
-            type="submit"
-            size="lg"
-            className="h-11 rounded-md border border-white/35 bg-transparent px-5 text-[14px] font-medium text-white hover:bg-white/10"
-          >
-            Explore the product
-          </Button>
-        </form>
-      </div>
-
-      <div className="mt-12 grid gap-6 sm:grid-cols-3">
-        {HERO_FEATURES.map((f) => (
-          <div key={f.title} className="flex items-start gap-3">
-            <span className="mt-0.5 text-white/85">{f.icon}</span>
-            <div>
-              <p className="text-[13px] font-semibold text-white">{f.title}</p>
-              <p className="text-[12px] text-white/60">{f.subtitle}</p>
-            </div>
-          </div>
-        ))}
-      </div>
-    </div>
-  );
-}
-
 export default function MarketingHomePage() {
   return (
     <div className="relative min-h-screen overflow-x-hidden bg-[var(--cloud)]">
       <main>
-        {/* Desktop: approved mockup art as first land (pixel match) */}
-        <section className="relative hidden bg-[#12382d] lg:block">
-          <div className="relative mx-auto max-w-[1440px]">
-            <Image
-              src="/marketing/landing-hero-mockup.png"
-              alt="Bidora — Win more government contracts. Spend less time bidding."
-              width={1920}
-              height={1080}
-              priority
-              className="h-auto w-full"
-            />
-            {/* Interactive overlays on mockup hotspots */}
-            <a
-              href="#pillars"
-              className="absolute left-[38%] top-[4.5%] h-[3.5%] w-[6%] opacity-0"
-              aria-label="Product"
-            />
-            <a
-              href="#intelligence"
-              className="absolute left-[45%] top-[4.5%] h-[3.5%] w-[7%] opacity-0"
-              aria-label="Intelligence"
-            />
-            <a
-              href="#demo"
-              className="absolute left-[53.5%] top-[4.5%] h-[3.5%] w-[5%] opacity-0"
-              aria-label="Demo"
-            />
-            <a
-              href="#pricing"
-              className="absolute left-[59.5%] top-[4.5%] h-[3.5%] w-[5%] opacity-0"
-              aria-label="Pricing"
-            />
-            <Link
-              href="/login"
-              className="absolute right-[22%] top-[4.2%] h-[4%] w-[5%] opacity-0"
-              aria-label="Sign in"
-            />
-            <a
-              href="#demo"
-              className="absolute right-[4%] top-[3.6%] h-[5%] w-[16%] opacity-0"
-              aria-label="Book your personal demo"
-            />
-            <a
-              href="#demo"
-              className="absolute left-[5.5%] top-[58%] h-[5.5%] w-[18%] opacity-0"
-              aria-label="Book your personal demo"
-            />
-            <form
-              action={enterDemoWorkspace}
-              className="absolute left-[25%] top-[58%] h-[5.5%] w-[14%]"
-            >
-              <button
-                type="submit"
-                className="h-full w-full cursor-pointer opacity-0"
-                aria-label="Explore the product"
-              />
-            </form>
-          </div>
-        </section>
+        {/* Single HTML hero — no screenshot image (sharp + clickable) */}
+        <section className="relative isolate min-h-[100svh] overflow-hidden bg-[#12382d] text-white">
+          <div
+            aria-hidden
+            className="pointer-events-none absolute inset-0"
+            style={{
+              background: [
+                "radial-gradient(ellipse 50% 55% at 78% 42%, rgba(156,230,184,0.16), transparent 58%)",
+                "radial-gradient(ellipse 40% 35% at 12% 85%, rgba(0,0,0,0.22), transparent 55%)",
+                "linear-gradient(160deg, #0d2b22 0%, #12382d 45%, #164536 100%)",
+              ].join(","),
+            }}
+          />
 
-        {/* Mobile / tablet: live HTML reconstruction of the same hero */}
-        <section className="relative isolate overflow-hidden bg-[#12382d] text-white lg:hidden">
           <header className="relative z-20">
-            <div className="mx-auto flex max-w-7xl items-center justify-between px-5 py-4">
+            <div className="mx-auto flex max-w-7xl items-center justify-between px-5 py-5 md:px-8 lg:px-10">
               <BidoraLogo size="md" tone="onDark" />
-              <div className="flex items-center gap-3">
+              <nav className="absolute left-1/2 hidden -translate-x-1/2 items-center gap-8 text-[13px] text-white/80 lg:flex">
+                <a href="#pillars" className="transition hover:text-white">
+                  Product
+                </a>
+                <a href="#intelligence" className="transition hover:text-white">
+                  Intelligence
+                </a>
+                <a href="#demo" className="transition hover:text-white">
+                  Demo
+                </a>
+                <a href="#pricing" className="transition hover:text-white">
+                  Pricing
+                </a>
+              </nav>
+              <div className="flex items-center gap-3 sm:gap-4">
                 <Link
                   href="/login"
-                  className="text-[13px] font-medium text-white/85"
+                  className="hidden text-[13px] font-medium text-white/85 transition hover:text-white sm:inline"
                 >
                   Sign in
                 </Link>
                 <a href="#demo">
                   <Button
                     size="sm"
-                    className="h-9 rounded-md bg-[#b8f0c8] px-3 text-[12px] font-semibold text-[#12382d] hover:bg-white"
+                    className="h-9 rounded-md bg-[#b8f0c8] px-3.5 text-[12px] font-semibold text-[#12382d] hover:bg-white"
                   >
-                    Book demo
+                    Book your personal demo
                   </Button>
                 </a>
               </div>
             </div>
           </header>
 
-          <div className="mx-auto max-w-7xl space-y-10 px-5 pb-14 pt-4">
-            <HeroCopy />
-            <HeroProductPreview />
+          <div className="relative z-10 mx-auto grid max-w-7xl items-center gap-10 px-5 pb-16 pt-6 md:px-8 lg:grid-cols-[minmax(0,0.95fr)_minmax(0,1.05fr)] lg:gap-8 lg:px-10 lg:pb-20 lg:pt-4">
+            <div className="animate-fade-up max-w-xl">
+              <div className="inline-flex max-w-full items-center gap-2 rounded-full border border-white/20 bg-black/20 px-3 py-1.5">
+                <UsFlag className="h-3 w-[18px] shrink-0" />
+                <span className="text-[10px] font-semibold uppercase tracking-[0.08em] text-white/90">
+                  AI procurement software for architecture &amp; engineering
+                  firms
+                </span>
+              </div>
+
+              <h1 className="mt-6 font-display text-[clamp(2.15rem,4.2vw,3.5rem)] font-semibold leading-[1.06] tracking-tight">
+                <span className="text-white">Win more government contracts.</span>{" "}
+                <span className="text-[#b8f0c8]">Spend less time bidding.</span>
+              </h1>
+
+              <p className="mt-5 max-w-lg text-[15px] leading-relaxed text-white/80 md:text-[16px]">
+                Bidora finds the right government contracts, evaluates your
+                firm&apos;s qualifications and automates the preparation of your
+                applications — all in one intelligent procurement platform for
+                American architecture and engineering firms.
+              </p>
+
+              <div className="mt-8 flex flex-wrap items-center gap-3">
+                <a href="#demo">
+                  <Button
+                    size="lg"
+                    className="h-11 rounded-md bg-[#b8f0c8] px-5 text-[14px] font-semibold text-[#12382d] hover:bg-white"
+                  >
+                    Book your personal demo
+                  </Button>
+                </a>
+                <form action={enterDemoWorkspace}>
+                  <Button
+                    type="submit"
+                    size="lg"
+                    className="h-11 rounded-md border border-white/40 bg-transparent px-5 text-[14px] font-medium text-white hover:bg-white/10"
+                  >
+                    Explore the product
+                  </Button>
+                </form>
+              </div>
+
+              <div className="mt-12 grid gap-6 sm:grid-cols-3">
+                {HERO_FEATURES.map((f) => (
+                  <div key={f.title} className="flex items-start gap-3">
+                    <span className="mt-0.5 text-white/90">{f.icon}</span>
+                    <div>
+                      <p className="text-[13px] font-semibold text-white">
+                        {f.title}
+                      </p>
+                      <p className="text-[12px] text-white/60">{f.subtitle}</p>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            <div className="animate-fade-up-delay min-w-0 lg:pl-2">
+              <HeroProductPreview />
+            </div>
           </div>
         </section>
 

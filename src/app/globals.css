@@ -163,14 +163,14 @@ body {
 }
 
 .hero-product-preview {
-  transform: perspective(1400px) rotateY(-12deg) rotateX(4deg) rotateZ(1deg);
-  transition: transform 0.6s cubic-bezier(0.22, 1, 0.36, 1);
+  transform: perspective(1600px) rotateY(-9deg) rotateX(3deg);
+  transition: transform 0.55s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 @media (min-width: 1024px) {
   .hero-product-preview:hover {
-    transform: perspective(1400px) rotateY(-8deg) rotateX(2deg) rotateZ(0deg)
-      translateY(-4px);
+    transform: perspective(1600px) rotateY(-5deg) rotateX(1.5deg)
+      translateY(-3px);
   }
 }
 
