@@ -59,12 +59,12 @@ export function AppSidebar({
           !pathname.startsWith("/opportunities/new"))
       );
     }
-    if (href === "/intelligence") {
+    if (href === "/assistant") {
       return (
-        pathname === "/intelligence" ||
-        pathname.startsWith("/intelligence/") ||
         pathname === "/assistant" ||
-        pathname.startsWith("/assistant/")
+        pathname.startsWith("/assistant/") ||
+        pathname === "/intelligence" ||
+        pathname.startsWith("/intelligence/")
       );
     }
     return pathname === href || pathname.startsWith(`${href}/`);

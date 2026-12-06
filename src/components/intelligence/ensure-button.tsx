@@ -29,7 +29,7 @@ export function EnsureIntelligenceButton({
           });
         }}
       >
-        {pending ? "Refreshing…" : "Refresh Intelligence"}
+        {pending ? "Refreshing…" : "Refresh analysis"}
       </Button>
       {note ? (
         <p className="max-w-[16rem] text-right text-[10px] text-[var(--muted)]">
