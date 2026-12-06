@@ -421,10 +421,56 @@ export async function getNeonOpportunityById(
  * Mirror a Neon opportunity into this instance's SQLite so Assistant /
  * analysis engines (still SQLite-backed) can see Pipeline saves.
  */
+/**
+ * Map a pipeline/Neon opportunity id to the SQLite row Intelligence reads.
+ * Neon upserts often mint a different primary key than the demo/seed SQLite
+ * row for the same source+externalId — Open must use the SQLite id or the
+ * analysis snapshot is null and the picker looks broken.
+ */
+export function sqliteOpportunityIdForPipelineRow(
+  orgId: string,
+  row: {
+    id: string;
+    sourceId?: string | null;
+    externalId?: string | null;
+  },
+): string {
+  const byId = db
+    .select({ id: opportunities.id })
+    .from(opportunities)
+    .where(
+      and(eq(opportunities.id, row.id), eq(opportunities.orgId, orgId)),
+    )
+    .get();
+  if (byId) return byId.id;
+
+  if (row.sourceId && row.externalId) {
+    const byExt = db
+      .select({ id: opportunities.id })
+      .from(opportunities)
+      .where(
+        and(
+          eq(opportunities.orgId, orgId),
+          eq(opportunities.sourceId, row.sourceId),
+          eq(opportunities.externalId, row.externalId),
+        ),
+      )
+      .get();
+    if (byExt) return byExt.id;
+  }
+
+  return row.id;
+}
+
+/**
+ * Ensure the opportunity exists in instance SQLite and return the id to use
+ * for analysis (may differ from the Neon primary key when a seed row already
+ * exists for the same SAM/external notice).
+ */
 export async function mirrorNeonOpportunityToSqlite(
   orgId: string,
   opportunityId: string,
-): Promise<boolean> {
+): Promise<string | null> {
   const existing = db
     .select({ id: opportunities.id })
     .from(opportunities)
@@ -432,10 +478,10 @@ export async function mirrorNeonOpportunityToSqlite(
       and(eq(opportunities.id, opportunityId), eq(opportunities.orgId, orgId)),
     )
     .get();
-  if (existing) return true;
+  if (existing) return existing.id;
 
   const neonRow = await getNeonOpportunityById(orgId, opportunityId);
-  if (!neonRow) return false;
+  if (!neonRow) return null;
 
   // Ensure FK targets exist on this SQLite instance.
   const org = db.select().from(orgs).where(eq(orgs.id, orgId)).get();
@@ -476,7 +522,7 @@ export async function mirrorNeonOpportunityToSqlite(
       ),
     )
     .get();
-  if (byExt) return true;
+  if (byExt) return byExt.id;
 
   db.insert(opportunities)
     .values({
@@ -507,7 +553,28 @@ export async function mirrorNeonOpportunityToSqlite(
       updatedAt: neonRow.updatedAt,
     })
     .run();
-  return true;
+  return neonRow.id;
+}
+
+/**
+ * Resolve any pipeline/URL opportunity id to the SQLite id Intelligence uses.
+ */
+export async function resolveSqliteOpportunityId(
+  orgId: string,
+  opportunityId: string,
+): Promise<string | null> {
+  const local = db
+    .select({ id: opportunities.id })
+    .from(opportunities)
+    .where(
+      and(eq(opportunities.id, opportunityId), eq(opportunities.orgId, orgId)),
+    )
+    .get();
+  if (local) return local.id;
+
+  if (!neonOpportunitiesEnabled()) return null;
+
+  return mirrorNeonOpportunityToSqlite(orgId, opportunityId);
 }
 
 /**

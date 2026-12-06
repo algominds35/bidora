@@ -9,7 +9,10 @@ import {
 } from "@/components/intelligence/intelligence-workspace";
 import { getBidoraIntelligenceSnapshot } from "@/lib/analysis/intelligence-snapshot";
 import { ensureOpportunityIntelligence } from "@/lib/analysis/intelligence-actions";
-import { listPipelineOpportunitiesDurable } from "@/lib/queries/opportunities";
+import {
+  listDemoIntelligenceOpportunities,
+  listPipelineOpportunitiesDurable,
+} from "@/lib/queries/opportunities";
 import { Skeleton } from "@/components/ui/skeleton";
 
 const TABS: IntelligenceTab[] = [
@@ -40,45 +43,101 @@ async function IntelligenceBody({
   const session = await getSession();
   if (!session?.orgId) redirect("/onboarding");
 
-  const pipeline = await listPipelineOpportunitiesDurable(session.orgId);
-  let opps = pipeline.slice(0, 60).map((o) => ({
-    id: o.id,
-    title: o.title,
-  }));
+  // Hosted demo: re-seed this instance's SQLite before listing so Open can
+  // resolve Behavioral Health and other DEMO-SAM rows on a cold /tmp DB.
+  if (session.isDemo) {
+    const { ensureDemoReady, reconcileDbSession } = await import("@/lib/db");
+    ensureDemoReady();
+    reconcileDbSession(session);
+  }
 
-  if (opps.length === 0) {
-    const { neonOpportunitiesEnabled, listNeonOpportunitiesPageForOrg } =
-      await import("@/lib/db/neon-opportunities");
-    if (neonOpportunitiesEnabled()) {
+  const {
+    neonOpportunitiesEnabled,
+    sqliteOpportunityIdForPipelineRow,
+    resolveSqliteOpportunityId,
+  } = await import("@/lib/db/neon-opportunities");
+
+  let opps: { id: string; title: string }[];
+
+  if (session.isDemo) {
+    opps = listDemoIntelligenceOpportunities(session.orgId)
+      .slice(0, 60)
+      .map((o) => ({ id: o.id, title: o.title }));
+  } else {
+    const pipeline = await listPipelineOpportunitiesDurable(session.orgId);
+    opps = pipeline.slice(0, 60).map((o) => ({
+      id: sqliteOpportunityIdForPipelineRow(session.orgId, o),
+      title: o.title,
+    }));
+
+    // Dedupe after Neon→SQLite remaps collapse to the same seed row.
+    {
+      const seen = new Set<string>();
+      opps = opps.filter((o) => {
+        if (seen.has(o.id)) return false;
+        seen.add(o.id);
+        return true;
+      });
+    }
+
+    if (opps.length === 0 && neonOpportunitiesEnabled()) {
       try {
+        const { listNeonOpportunitiesPageForOrg } =
+          await import("@/lib/db/neon-opportunities");
         const page = await listNeonOpportunitiesPageForOrg(session.orgId, {
           limit: 40,
           offset: 0,
           source: "live",
         });
-        opps = page.rows.map((r) => ({ id: r.id, title: r.title }));
+        opps = page.rows.map((r) => ({
+          id: sqliteOpportunityIdForPipelineRow(session.orgId, r),
+          title: r.title,
+        }));
+        const seen = new Set<string>();
+        opps = opps.filter((o) => {
+          if (seen.has(o.id)) return false;
+          seen.add(o.id);
+          return true;
+        });
       } catch {
         /* keep empty */
       }
     }
   }
 
-  const scopedId = opportunityId || opps[0]?.id || null;
+  let scopedId = opportunityId || opps[0]?.id || null;
+  let openError: string | null = null;
 
   if (scopedId) {
-    const { mirrorNeonOpportunityToSqlite, neonOpportunitiesEnabled } =
-      await import("@/lib/db/neon-opportunities");
-    if (neonOpportunitiesEnabled()) {
-      await mirrorNeonOpportunityToSqlite(session.orgId, scopedId).catch(
-        () => false,
-      );
+    const resolved = await resolveSqliteOpportunityId(
+      session.orgId,
+      scopedId,
+    ).catch(() => null);
+
+    if (resolved) {
+      if (opportunityId && resolved !== opportunityId) {
+        redirect(
+          `/assistant?opportunityId=${encodeURIComponent(resolved)}&view=${encodeURIComponent(tab)}`,
+        );
+      }
+      scopedId = resolved;
+      await ensureOpportunityIntelligence(scopedId).catch(() => null);
+    } else if (opportunityId) {
+      openError =
+        "Could not load that opportunity for analysis. Pick another pursuit or re-save it from Pipeline.";
+      scopedId = null;
     }
-    await ensureOpportunityIntelligence(scopedId).catch(() => null);
   }
 
   const snapshot = scopedId
     ? getBidoraIntelligenceSnapshot(session.orgId, scopedId)
     : null;
+
+  if (scopedId && !snapshot && opportunityId) {
+    openError =
+      openError ||
+      "That opportunity is not available for analysis on this workspace yet.";
+  }
 
   const messages = threadId
     ? listThreadMessages(session.orgId, threadId).map((m) => ({
@@ -104,15 +163,26 @@ async function IntelligenceBody({
             generic chatbot.
           </p>
         </div>
+        {openError ? (
+          <p
+            role="alert"
+            className="rounded-md border border-[#f0d9d5] bg-[#fff8f7] px-3 py-2 text-[13px] text-[#8b3a2f]"
+          >
+            {openError}
+          </p>
+        ) : null}
         {opps.length > 0 ? (
           <form method="get" className="flex flex-wrap items-center gap-2">
             <input type="hidden" name="view" value="analysis" />
             <select
               name="opportunityId"
+              required
               className="max-w-xl flex-1 rounded-md border border-[#e5e7eb] bg-white px-2.5 py-1.5 text-[13px]"
-              defaultValue=""
+              defaultValue={opportunityId && !openError ? opportunityId : ""}
             >
-              <option value="">Choose…</option>
+              <option value="" disabled>
+                Choose…
+              </option>
               {opps.map((o) => (
                 <option key={o.id} value={o.id}>
                   {o.title.slice(0, 100)}
