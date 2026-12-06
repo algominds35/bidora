@@ -29,7 +29,7 @@ export function IntelligenceAnalysisPanel({
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0 space-y-1">
           <p className="text-[11px] uppercase tracking-wide text-[var(--muted)]">
-            Bidora Intelligence
+            Assistant analysis
           </p>
           <h2 className="text-[1.15rem] font-semibold tracking-tight text-[var(--charcoal)]">
             {opp.title}
@@ -178,7 +178,7 @@ export function IntelligenceAnalysisPanel({
 
           <div className="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-3">
             <h3 className="text-[13px] font-semibold text-[var(--charcoal)]">
-              Intelligence summary
+              Analysis summary
             </h3>
             <p className="mt-1.5 text-[13px] leading-relaxed text-[var(--charcoal)]/80">
               {snapshot.summary}
@@ -197,7 +197,7 @@ export function IntelligenceAnalysisPanel({
             </h3>
             {snapshot.requirements.length === 0 ? (
               <p className="mt-2 text-[12px] text-[var(--muted)]">
-                No extracted requirements yet. Refresh Intelligence or upload a
+                No extracted requirements yet. Refresh analysis or upload a
                 solicitation document.
               </p>
             ) : (
@@ -250,7 +250,7 @@ export function IntelligenceAnalysisPanel({
               {snapshot.projects.length === 0 ? (
                 <p className="mt-2 text-[12px] text-[var(--muted)]">
                   No verified project matches. Add Projects library rows, then
-                  refresh Intelligence.
+                  refresh analysis.
                 </p>
               ) : (
                 <ul className="mt-2 space-y-2">
@@ -321,7 +321,7 @@ export function IntelligenceAnalysisPanel({
           </div>
 
           <div className="rounded-xl border border-[var(--border)] bg-[var(--cloud)] px-3 py-2 text-[11px] text-[var(--muted)]">
-            Guardrails: Bidora Intelligence does not invent qualifications or
+            Guardrails: Assistant does not invent qualifications or
             requirements. Every extraction cites source text when available;
             fit scores come only from stored library match runs or verified
             eligibility.
@@ -350,7 +350,7 @@ export function IntelligenceAnalysisPanel({
                 </Link>
               ))}
             {showChatLink ? (
-              <Link href={`/intelligence?opportunityId=${opp.id}&view=chat`}>
+              <Link href={`/assistant?opportunityId=${opp.id}&view=chat`}>
                 <Button size="sm" variant="outline">
                   Open chat
                 </Button>

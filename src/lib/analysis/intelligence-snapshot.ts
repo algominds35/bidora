@@ -277,7 +277,7 @@ export function getBidoraIntelligenceSnapshot(
   }
   if (!match) {
     missingEvidence.push(
-      "No library match run yet — Bidora Intelligence will run matching when Projects/People exist.",
+      "No library match run yet — Assistant will run matching when Projects/People exist.",
     );
   }
   if (docs.length === 0) {
@@ -378,8 +378,8 @@ export function getBidoraIntelligenceSnapshot(
     href: `/opportunities/${opportunityId}?tab=eligibility`,
   });
   nextActions.push({
-    label: "Ask Intelligence chat",
-    href: `/intelligence?opportunityId=${opportunityId}&view=chat`,
+    label: "Ask Assistant chat",
+    href: `/assistant?opportunityId=${opportunityId}&view=chat`,
   });
   if (opp.stage === "new" || !opp.savedAt) {
     nextActions.push({
@@ -409,7 +409,7 @@ export function getBidoraIntelligenceSnapshot(
   }
   if (summaryParts.length === 0) {
     summaryParts.push(
-      "Intelligence summary will fill in after notice analysis and library matching complete. No unverified claims are shown.",
+      "Analysis summary will fill in after notice analysis and library matching complete. No unverified claims are shown.",
     );
   }
 

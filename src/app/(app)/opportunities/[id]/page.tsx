@@ -59,7 +59,7 @@ async function DetailBody({
 
   const tabs = [
     { key: "overview", label: "Overview" },
-    { key: "intelligence", label: "Intelligence" },
+    { key: "assistant", label: "Assistant" },
     { key: "brief", label: "Brief" },
     { key: "documents", label: "Documents" },
     { key: "requirements", label: "Requirements" },
@@ -75,7 +75,7 @@ async function DetailBody({
   let intelligenceSnapshot = null as ReturnType<
     typeof getBidoraIntelligenceSnapshot
   >;
-  if (active === "intelligence") {
+  if (active === "assistant") {
     await ensureOpportunityIntelligence(id).catch(() => null);
     intelligenceSnapshot = getBidoraIntelligenceSnapshot(session.orgId, id);
   }
@@ -248,13 +248,13 @@ async function DetailBody({
         </div>
       ) : null}
 
-      {active === "intelligence" ? (
+      {active === "assistant" ? (
         intelligenceSnapshot ? (
           <IntelligenceAnalysisPanel snapshot={intelligenceSnapshot} />
         ) : (
           <EmptyState
-            title="Intelligence unavailable"
-            description="Could not assemble verified Bidora Intelligence for this opportunity."
+            title="Assistant analysis unavailable"
+            description="Could not assemble verified analysis for this opportunity."
           />
         )
       ) : null}
@@ -357,10 +357,10 @@ async function DetailBody({
               Assignments, tasks, comments, and activity for this pursuit.
             </p>
             <Link
-              href={`/intelligence?opportunityId=${id}&view=chat`}
+              href={`/assistant?opportunityId=${id}&view=chat`}
               className="text-sm text-[var(--forest)] underline-offset-2 hover:underline"
             >
-              Open Bidora Intelligence chat →
+              Open Assistant chat →
             </Link>
           </div>
           <CollabPanel

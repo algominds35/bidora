@@ -68,10 +68,10 @@ export default async function IntegrationsPage() {
       ok: status.samGov,
     },
     {
-      name: "Bidora Intelligence (OpenAI)",
+      name: "Assistant (OpenAI)",
       detail: status.ai
-        ? "OPENAI_API_KEY or ANTHROPIC_API_KEY present — extraction, matching assist, and Intelligence chat enabled"
-        : "No AI key — Bidora Intelligence uses heuristic extract + retrieval chat with citations",
+        ? "OPENAI_API_KEY or ANTHROPIC_API_KEY present — extraction, matching, and Assistant chat enabled"
+        : "No AI key — Assistant uses heuristic extract + retrieval chat with citations",
       ok: status.ai,
     },
     {

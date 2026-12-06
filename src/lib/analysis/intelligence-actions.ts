@@ -118,7 +118,7 @@ export async function ensureOpportunityIntelligence(
 
   return {
     ok: true,
-    message: "Bidora Intelligence refreshed from verified engines.",
+    message: "Assistant analysis refreshed from verified engines.",
     queuedAnalyze,
     drained,
     ranMatch,

@@ -37,7 +37,7 @@ export function AssistantChat({
       params.set("threadId", state.threadId);
       params.set("view", "chat");
       if (opportunityId) params.set("opportunityId", opportunityId);
-      router.replace(`/intelligence?${params.toString()}`);
+      router.replace(`/assistant?${params.toString()}`);
       router.refresh();
     }
   }, [state.threadId, threadId, opportunityId, router]);
