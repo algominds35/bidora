@@ -2,15 +2,24 @@
  * Neon Postgres connection + schema bootstrap.
  *
  * Bidora’s request path still uses the sync SQLite drizzle client by default.
- * When DATABASE_URL points at Neon (postgresql://…), this module:
+ * When a Postgres URL is available (Neon / Vercel), this module:
  *  - probes connectivity (for Integrations / evidence)
  *  - applies idempotent DDL so the durable DB is ready for cutover
  *
  * Set on Vercel:
  *   DATABASE_URL=postgresql://… (Neon pooled URI preferred)
  *   DATABASE_DRIVER=postgres   (marks production preference; see DEPLOYMENT.md)
+ *
+ * Also accepts Neon integration fallbacks: POSTGRES_URL, DATABASE_URL_UNPOOLED, PG*.
  */
 import { neon } from "@neondatabase/serverless";
+import {
+  listPostgresUrlCandidates,
+  postgresHostOf,
+  rememberWorkingPostgresUrl,
+  resolvePostgresUrl,
+  resolveWorkingPostgresUrl,
+} from "./postgres-url";
 
 export type NeonProbeResult = {
   configured: boolean;
@@ -20,65 +29,60 @@ export type NeonProbeResult = {
   host: string | null;
 };
 
-function postgresUrl(): string | null {
-  const url = process.env.DATABASE_URL?.trim() || "";
-  if (url.startsWith("postgres://") || url.startsWith("postgresql://")) {
-    return url;
-  }
-  return null;
-}
-
 export function neonConfigured(): boolean {
-  return Boolean(postgresUrl());
+  return listPostgresUrlCandidates().length > 0;
 }
 
 export function prefersPostgresDriver(): boolean {
   return (process.env.DATABASE_DRIVER || "").toLowerCase() === "postgres";
 }
 
-function hostOf(url: string): string | null {
-  try {
-    return new URL(url).host || null;
-  } catch {
-    return null;
-  }
-}
-
 /** Safe connectivity check — never logs credentials. */
 export async function probeNeonConnection(): Promise<NeonProbeResult> {
-  const url = postgresUrl();
-  if (!url) {
+  const candidates = listPostgresUrlCandidates();
+  if (candidates.length === 0) {
     return {
       configured: false,
       ok: false,
       latencyMs: null,
-      detail: "DATABASE_URL is not a postgres/postgresql URI",
+      detail: "No postgres/postgresql URI in DATABASE_URL / Neon env vars",
       host: null,
     };
   }
   const started = Date.now();
-  try {
-    const sql = neon(url);
-    const rows = await sql`select 1::int as ok`;
-    const ok = Array.isArray(rows) && Number((rows[0] as { ok?: number })?.ok) === 1;
-    return {
-      configured: true,
-      ok,
-      latencyMs: Date.now() - started,
-      detail: ok
-        ? "Neon/Postgres responded to select 1"
-        : "Unexpected probe response",
-      host: hostOf(url),
-    };
-  } catch (err) {
-    return {
-      configured: true,
-      ok: false,
-      latencyMs: Date.now() - started,
-      detail: err instanceof Error ? err.message.slice(0, 200) : "Neon probe failed",
-      host: hostOf(url),
-    };
+  let lastErr = "Neon probe failed";
+  for (const url of candidates) {
+    try {
+      const sql = neon(url);
+      const rows = await sql`select 1::int as ok`;
+      const ok =
+        Array.isArray(rows) && Number((rows[0] as { ok?: number })?.ok) === 1;
+      if (ok) {
+        rememberWorkingPostgresUrl(url);
+        return {
+          configured: true,
+          ok: true,
+          latencyMs: Date.now() - started,
+          detail:
+            candidates.length > 1
+              ? `Neon/Postgres reachable (${candidates.length} URL candidates tried)`
+              : "Neon/Postgres responded to select 1",
+          host: postgresHostOf(url),
+        };
+      }
+      lastErr = "Unexpected probe response";
+    } catch (err) {
+      lastErr =
+        err instanceof Error ? err.message.slice(0, 200) : "Neon probe failed";
+    }
   }
+  return {
+    configured: true,
+    ok: false,
+    latencyMs: Date.now() - started,
+    detail: lastErr,
+    host: postgresHostOf(resolvePostgresUrl()),
+  };
 }
 
 /**
@@ -89,7 +93,7 @@ export async function ensureNeonSchema(): Promise<{
   ok: boolean;
   detail: string;
 }> {
-  const url = postgresUrl();
+  const url = await resolveWorkingPostgresUrl();
   if (!url) {
     return { ok: false, detail: "No postgres DATABASE_URL" };
   }
