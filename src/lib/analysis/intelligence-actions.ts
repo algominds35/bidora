@@ -16,6 +16,7 @@ export type IntelligenceEnsureResult = IntelligencePipelineResult;
 
 export async function ensureOpportunityIntelligence(
   opportunityId: string,
+  opts?: { forceRefresh?: boolean },
 ): Promise<IntelligenceEnsureResult> {
   const session = await requireSession();
   authorize(session, "content.view");
@@ -39,6 +40,7 @@ export async function ensureOpportunityIntelligence(
     orgId: session.orgId,
     opportunityId,
     userId: session.userId,
+    forceRefresh: opts?.forceRefresh === true,
   });
 
   if (result.ok) {

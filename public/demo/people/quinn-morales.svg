@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256">
+  <defs><radialGradient id="r" cx="35%" cy="30%" r="75%"><stop offset="0%" stop-color="#3a2a4acc"/><stop offset="100%" stop-color="#3a2a4a"/></radialGradient></defs>
+  <rect width="256" height="256" fill="#f3f5f3"/>
+  <circle cx="128" cy="128" r="110" fill="url(#r)"/>
+  <text x="128" y="142" text-anchor="middle" font-family="system-ui,sans-serif" font-size="64" font-weight="600" fill="#ffffff">QM</text>
+  <text x="128" y="240" text-anchor="middle" font-family="system-ui,sans-serif" font-size="11" fill="#6b7280">Synthetic demo headshot</text>
+</svg>

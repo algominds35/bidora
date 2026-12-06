@@ -246,8 +246,10 @@ export async function runOpportunityIntelligencePipeline(opts: {
   orgId: string;
   opportunityId: string;
   userId: string;
+  /** Clear cached heuristic requirements and re-queue analyze (OpenAI when available). */
+  forceRefresh?: boolean;
 }): Promise<IntelligencePipelineResult> {
-  const { orgId, opportunityId, userId } = opts;
+  const { orgId, opportunityId, userId, forceRefresh = false } = opts;
 
   const opp = db
     .select()
@@ -321,6 +323,56 @@ export async function runOpportunityIntelligencePipeline(opts: {
     )
     .all();
 
+  const onlyHeuristic =
+    reqs.length > 0 &&
+    reqs.every((r) => r.source === "heuristic" || r.source === "seed");
+  const hasOpenAI = Boolean(process.env.OPENAI_API_KEY?.trim());
+  const today = new Date().toISOString().slice(0, 10);
+  const triedOpenAIToday = db
+    .select()
+    .from(jobs)
+    .where(and(eq(jobs.orgId, orgId), eq(jobs.kind, "opportunity_analyze")))
+    .all()
+    .some(
+      (j) =>
+        j.inputRef === opportunityId &&
+        j.outputRef?.includes(`day:${today}`) &&
+        /openai:[01]/.test(j.outputRef),
+    );
+  // Re-run when empty, forced, or heuristic-only with OpenAI available and not yet tried today.
+  const shouldReanalyze =
+    forceRefresh ||
+    reqs.length === 0 ||
+    (onlyHeuristic && hasOpenAI && !triedOpenAIToday);
+
+  if (shouldReanalyze && reqs.length > 0) {
+    for (const r of reqs.filter((p) => p.source !== "user")) {
+      db.delete(opportunityRequirements)
+        .where(eq(opportunityRequirements.id, r.id))
+        .run();
+    }
+    // Bust content-hash short-circuit on prior analyze jobs for this opp.
+    const priorJobs = db
+      .select()
+      .from(jobs)
+      .where(
+        and(eq(jobs.orgId, orgId), eq(jobs.kind, "opportunity_analyze")),
+      )
+      .all()
+      .filter((j) => j.inputRef === opportunityId);
+    for (const j of priorJobs) {
+      if (j.status === "succeeded" && j.outputRef?.includes("hash:")) {
+        db.update(jobs)
+          .set({
+            outputRef: `${j.outputRef};stale:1`,
+          })
+          .where(eq(jobs.id, j.id))
+          .run();
+      }
+    }
+    reqs = [];
+  }
+
   let queuedAnalyze = 0;
   if (reqs.length === 0) {
     queuedAnalyze = await queueOpportunityAnalyses(orgId, [opportunityId]);
@@ -362,6 +414,8 @@ export async function runOpportunityIntelligencePipeline(opts: {
   let employeeMatchCount = 0;
   const existingMatch = latestMatchRun(orgId, opportunityId);
   const shouldMatch =
+    forceRefresh ||
+    drained > 0 ||
     !existingMatch ||
     ((existingMatch.projectMatches?.length ?? 0) === 0 &&
       (existingMatch.employeeMatches?.length ?? 0) === 0);
@@ -376,14 +430,23 @@ export async function runOpportunityIntelligencePipeline(opts: {
   }
 
   let ranGoNoGo = false;
-  const shouldGoNoGo = !latestGoNoGo(orgId, opportunityId) || drained > 0;
+  const shouldGoNoGo =
+    forceRefresh || !latestGoNoGo(orgId, opportunityId) || drained > 0;
   if (shouldGoNoGo) {
     ranGoNoGo = executeGoNoGoDraft(orgId, opportunityId, userId);
   }
 
+  const aiCount = reqs.filter((r) => r.source === "ai").length;
+  const modeNote =
+    aiCount > 0
+      ? `OpenAI extraction (${aiCount} cited).`
+      : hasOpenAI
+        ? "Heuristic extraction (OpenAI key present but no cited AI rows this run)."
+        : "Heuristic extraction (OPENAI_API_KEY not configured).";
+
   return {
     ok: true,
-    message: "Assistant analysis refreshed from verified engines.",
+    message: `Bidora Intelligence refreshed. ${modeNote}`,
     queuedAnalyze,
     drained,
     ranMatch,

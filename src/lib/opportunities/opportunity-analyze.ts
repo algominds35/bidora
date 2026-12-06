@@ -193,6 +193,7 @@ export async function processOpportunityAnalyzeJob(
     }
 
     let usedOpenAI = false;
+    let openaiError: string | undefined;
     let extracted = extractRequirementsHeuristic(text);
 
     const heuristicOnly =
@@ -208,13 +209,29 @@ export async function processOpportunityAnalyzeJob(
         if (ai.requirements.length > 0) {
           extracted = ai.requirements;
           usedOpenAI = true;
+        } else {
+          openaiError = ai.error || "OpenAI returned no cited requirements";
+          console.warn(
+            "[bidora] opportunity OpenAI analyze empty; keeping heuristic",
+            openaiError,
+          );
         }
       } catch (err) {
+        openaiError =
+          err instanceof Error ? err.message : "OpenAI analyze threw";
         console.error(
           "[bidora] opportunity OpenAI analyze failed; keeping heuristic",
-          err instanceof Error ? err.message : err,
+          openaiError,
         );
       }
+    } else if (!hasKey) {
+      openaiError = "OPENAI_API_KEY missing";
+    } else if (heuristicOnly) {
+      openaiError = "BIDORA_ANALYZE_HEURISTIC_ONLY enabled";
+    } else if (!openaiBudgetLeft) {
+      openaiError = "daily OpenAI budget exhausted";
+    } else if (text.length <= 80) {
+      openaiError = "source text too short for OpenAI extract";
     }
 
     for (const r of prior.filter((p) => p.source !== "user")) {
@@ -240,21 +257,27 @@ export async function processOpportunityAnalyzeJob(
         .run();
     }
 
-    if (row.fitScore == null && extracted.length > 0) {
-      const provisional = Math.min(55, 30 + extracted.length * 2);
-      db.update(opportunities)
-        .set({
-          fitScore: provisional,
-          updatedAt: new Date().toISOString(),
-        })
-        .where(eq(opportunities.id, row.id))
-        .run();
+    // Never invent a qualification fit from thin heuristic extracts.
+    // Clear misleading provisional scores when evidence is insufficient.
+    if (!usedOpenAI) {
+      if (row.fitScore != null && row.fitScore <= 55) {
+        db.update(opportunities)
+          .set({
+            fitScore: null,
+            updatedAt: new Date().toISOString(),
+          })
+          .where(eq(opportunities.id, row.id))
+          .run();
+      }
     }
 
+    const errTag = openaiError
+      ? `;err:${openaiError.replace(/[;|\n]/g, " ").slice(0, 120)}`
+      : "";
     db.update(jobs)
       .set({
         status: "succeeded",
-        outputRef: `openai:${usedOpenAI ? 1 : 0};hash:${hash};count:${extracted.length};day:${todayKey()}`,
+        outputRef: `openai:${usedOpenAI ? 1 : 0};hash:${hash};count:${extracted.length};day:${todayKey()}${errTag}`,
         finishedAt: new Date().toISOString(),
       })
       .where(eq(jobs.id, jobId))

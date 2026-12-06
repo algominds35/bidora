@@ -29,7 +29,7 @@ export function IntelligenceAnalysisPanel({
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0 space-y-1">
           <p className="text-[11px] uppercase tracking-wide text-[var(--muted)]">
-            Assistant analysis
+            Bidora Intelligence
           </p>
           <h2 className="text-[1.15rem] font-semibold tracking-tight text-[var(--charcoal)]">
             {opp.title}
@@ -154,9 +154,13 @@ export function IntelligenceAnalysisPanel({
               value={
                 snapshot.scorecards.qualificationFit != null
                   ? `${Math.round(snapshot.scorecards.qualificationFit)}%`
-                  : "—"
+                  : "n/a"
               }
-              hint={snapshot.scorecards.qualificationFitSource}
+              hint={
+                snapshot.scorecards.qualificationFit == null
+                  ? "Insufficient evidence"
+                  : snapshot.scorecards.qualificationFitSource
+              }
             />
             <ScoreCard
               label="Mandatory criteria"
@@ -339,7 +343,7 @@ export function IntelligenceAnalysisPanel({
           </div>
 
           <div className="rounded-xl border border-[var(--border)] bg-[var(--cloud)] px-3 py-2 text-[11px] text-[var(--muted)]">
-            Guardrails: Assistant does not invent qualifications or
+            Guardrails: Bidora Intelligence does not invent qualifications or
             requirements. Every extraction cites source text when available;
             fit scores come only from stored library match runs or verified
             eligibility.

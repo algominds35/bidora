@@ -2,7 +2,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { Suspense } from "react";
 import { getSession } from "@/lib/auth/session";
-import { aiConfigured } from "@/lib/auth/config";
+import { openaiConfigured } from "@/lib/auth/config";
 import { listThreadMessages } from "@/lib/assistant/service";
 import { AssistantChat } from "@/components/assistant/chat-form";
 import { IntelligenceAnalysisPanel } from "@/components/intelligence/analysis-panel";
@@ -82,18 +82,18 @@ async function AssistantBody({
     <div className="space-y-5 animate-fade-up">
       <div>
         <h1 className="text-[1.35rem] font-semibold tracking-tight text-[var(--charcoal)]">
-          Assistant
+          Bidora Intelligence
         </h1>
         <p className="mt-1 max-w-3xl text-[13px] text-[var(--muted)]">
           Solicitation analysis, qualification matching, reference selection, SF
           330 prep, and compliance review — plus chat when you need it.
-          {session.isDemo ? " · Demo data" : ""}
+          {session.isDemo ? " · Demonstration company data" : ""}
         </p>
         <div className="mt-2 flex flex-wrap gap-2">
-          {aiConfigured() ? (
+          {openaiConfigured() ? (
             <Badge variant="mint">OpenAI connected</Badge>
           ) : (
-            <Badge variant="warn">No AI key — verified engines only</Badge>
+            <Badge variant="warn">No OPENAI_API_KEY — heuristic engines only</Badge>
           )}
           <Badge variant="outline">No fabricated scores</Badge>
           {snapshot ? (

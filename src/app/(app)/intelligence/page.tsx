@@ -1,6 +1,6 @@
 import { redirect } from "next/navigation";
 
-/** Legacy /intelligence → Assistant (same features, preferred name). */
+/** /intelligence → Bidora Intelligence workspace (canonical UI at /assistant). */
 export default async function IntelligenceRedirectPage({
   searchParams,
 }: {

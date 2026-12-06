@@ -307,6 +307,7 @@ export const projects = sqliteTable(
     isSynthetic: integer("is_synthetic", { mode: "boolean" })
       .notNull()
       .default(false),
+    coverImageUrl: text("cover_image_url"),
     archivedAt: text("archived_at"),
     duplicatedFromId: text("duplicated_from_id"),
     createdAt: text("created_at")
@@ -340,6 +341,7 @@ export const employees = sqliteTable("employees", {
   reviewStatus: text("review_status").notNull().default("verified"),
   importSource: text("import_source"),
   resumeImportStatus: text("resume_import_status"), // none | queued | needs_review | ready
+  photoUrl: text("photo_url"),
   isSynthetic: integer("is_synthetic", { mode: "boolean" })
     .notNull()
     .default(false),
