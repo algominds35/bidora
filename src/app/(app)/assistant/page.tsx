@@ -9,7 +9,10 @@ import {
 } from "@/components/intelligence/intelligence-workspace";
 import { getBidoraIntelligenceSnapshot } from "@/lib/analysis/intelligence-snapshot";
 import { ensureOpportunityIntelligence } from "@/lib/analysis/intelligence-actions";
-import { listPipelineOpportunitiesDurable } from "@/lib/queries/opportunities";
+import {
+  listDemoIntelligenceOpportunities,
+  listPipelineOpportunitiesDurable,
+} from "@/lib/queries/opportunities";
 import { Skeleton } from "@/components/ui/skeleton";
 
 const TABS: IntelligenceTab[] = [
@@ -40,30 +43,44 @@ async function IntelligenceBody({
   const session = await getSession();
   if (!session?.orgId) redirect("/onboarding");
 
-  const pipeline = await listPipelineOpportunitiesDurable(session.orgId);
+  // Hosted demo: re-seed this instance's SQLite before listing so Open can
+  // resolve Behavioral Health and other DEMO-SAM rows on a cold /tmp DB.
+  if (session.isDemo) {
+    const { ensureDemoReady, reconcileDbSession } = await import("@/lib/db");
+    ensureDemoReady();
+    reconcileDbSession(session);
+  }
+
   const {
     neonOpportunitiesEnabled,
     sqliteOpportunityIdForPipelineRow,
     resolveSqliteOpportunityId,
   } = await import("@/lib/db/neon-opportunities");
 
-  let opps = pipeline.slice(0, 60).map((o) => ({
-    id: sqliteOpportunityIdForPipelineRow(session.orgId, o),
-    title: o.title,
-  }));
+  let opps: { id: string; title: string }[];
 
-  // Dedupe after Neon→SQLite remaps collapse to the same seed row.
-  {
-    const seen = new Set<string>();
-    opps = opps.filter((o) => {
-      if (seen.has(o.id)) return false;
-      seen.add(o.id);
-      return true;
-    });
-  }
+  if (session.isDemo) {
+    opps = listDemoIntelligenceOpportunities(session.orgId)
+      .slice(0, 60)
+      .map((o) => ({ id: o.id, title: o.title }));
+  } else {
+    const pipeline = await listPipelineOpportunitiesDurable(session.orgId);
+    opps = pipeline.slice(0, 60).map((o) => ({
+      id: sqliteOpportunityIdForPipelineRow(session.orgId, o),
+      title: o.title,
+    }));
 
-  if (opps.length === 0) {
-    if (neonOpportunitiesEnabled()) {
+    // Dedupe after Neon→SQLite remaps collapse to the same seed row.
+    {
+      const seen = new Set<string>();
+      opps = opps.filter((o) => {
+        if (seen.has(o.id)) return false;
+        seen.add(o.id);
+        return true;
+      });
+    }
+
+    if (opps.length === 0 && neonOpportunitiesEnabled()) {
       try {
         const { listNeonOpportunitiesPageForOrg } =
           await import("@/lib/db/neon-opportunities");

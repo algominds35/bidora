@@ -46,7 +46,7 @@ function sortPipelineRows<T extends { dueAt: string | null }>(rows: T[]) {
 }
 
 /** Saved pursuits only (not the full Discover inbox of stage=new). */
-function isPipelinePursuit(r: {
+export function isPipelinePursuit(r: {
   stage: string;
   savedAt?: string | null;
   dismissedAt?: string | null;
@@ -54,6 +54,17 @@ function isPipelinePursuit(r: {
   if (r.dismissedAt) return false;
   if (r.savedAt) return true;
   return r.stage !== "new";
+}
+
+/**
+ * Demo Intelligence must read the instance SQLite seed rows (stable
+ * `opp_sam_*_<orgId>` ids). Neon mints different primary keys for the same
+ * DEMO-SAM-* notices, which made Open look broken on the hosted demo.
+ */
+export function listDemoIntelligenceOpportunities(orgId: string) {
+  return listPipelineOpportunities(orgId)
+    .filter(isPipelinePursuit)
+    .sort((a, b) => (b.dueAt || "").localeCompare(a.dueAt || ""));
 }
 
 /** Prefer Neon so Pipeline matches Discover across Vercel instances. */
