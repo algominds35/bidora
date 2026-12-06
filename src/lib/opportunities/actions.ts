@@ -156,8 +156,15 @@ export async function saveOpportunityToPipeline(
     }
   }
 
-  // SQLite mirror (best-effort). When Neon is on, SQLite alone must NOT count as success —
-  // that was why Discover said In Pipeline while /opportunities stayed empty.
+  const neonAuthFailed = Boolean(
+    neonError &&
+      /password authentication failed|authentication failed|28P01|invalid.?password/i.test(
+        neonError,
+      ),
+  );
+
+  // Always mirror to SQLite. If Neon auth is broken, SQLite is the only way
+  // Save can succeed until DATABASE_URL is fixed + redeployed.
   if (row) {
     try {
       db.update(opportunities)
@@ -170,11 +177,11 @@ export async function saveOpportunityToPipeline(
         })
         .where(eq(opportunities.id, opportunityId))
         .run();
-      if (!neonOn) savedSomewhere = true;
+      if (!neonOn || neonAuthFailed || !neonSaved) savedSomewhere = true;
     } catch {
       /* ignore */
     }
-  } else if (snap.externalId && !neonOn) {
+  } else if (snap.externalId && (!neonOn || neonAuthFailed || !neonSaved)) {
     try {
       const { upsertOpportunityForOrg } = await import(
         "@/lib/opportunities/upsert"
@@ -204,7 +211,7 @@ export async function saveOpportunityToPipeline(
     }
   }
 
-  if (neonOn && !neonSaved) {
+  if (neonOn && !neonSaved && !neonAuthFailed) {
     return {
       error: neonError
         ? `Could not save to Pipeline (Neon): ${neonError}`
@@ -222,9 +229,18 @@ export async function saveOpportunityToPipeline(
   revalidatePath("/opportunities");
   revalidatePath("/opportunities/discover");
   revalidatePath(`/opportunities/${durableId}`);
+
+  if (neonAuthFailed) {
+    return {
+      ok: true,
+      message:
+        "Saved on this server only — Neon password failed. Fix DATABASE_URL in Vercel (pooled URI from Neon), Redeploy, then Save again so Pipeline stays filled.",
+    };
+  }
+
   return {
     ok: true,
-    message: neonOn
+    message: neonSaved
       ? "Saved to Pipeline."
       : "Saved on this server only. Set Neon DATABASE_URL so Pipeline works across refresh.",
   };
