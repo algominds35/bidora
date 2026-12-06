@@ -22,6 +22,7 @@ const protectedPrefixes = [
   "/settings",
   "/onboarding",
   "/assistant",
+  "/intelligence",
   "/notifications",
 ];
 
@@ -77,6 +78,8 @@ export const config = {
     "/onboarding/:path*",
     "/assistant",
     "/assistant/:path*",
+    "/intelligence",
+    "/intelligence/:path*",
     "/notifications",
     "/notifications/:path*",
   ],

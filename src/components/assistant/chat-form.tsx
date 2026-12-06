@@ -35,8 +35,9 @@ export function AssistantChat({
     if (state.threadId && state.threadId !== threadId) {
       const params = new URLSearchParams();
       params.set("threadId", state.threadId);
+      params.set("view", "chat");
       if (opportunityId) params.set("opportunityId", opportunityId);
-      router.replace(`/assistant?${params.toString()}`);
+      router.replace(`/intelligence?${params.toString()}`);
       router.refresh();
     }
   }, [state.threadId, threadId, opportunityId, router]);

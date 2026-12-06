@@ -22,6 +22,9 @@ import { EligibilityPanel } from "@/components/library/eligibility-panel";
 import { PursuitBriefPanel } from "@/components/opportunities/pursuit-brief-panel";
 import { createApplicationFromOpportunity } from "@/lib/applications/actions";
 import { getOpportunityPursuitBrief } from "@/lib/analysis/opportunity-brief";
+import { getBidoraIntelligenceSnapshot } from "@/lib/analysis/intelligence-snapshot";
+import { ensureOpportunityIntelligence } from "@/lib/analysis/intelligence-actions";
+import { IntelligenceAnalysisPanel } from "@/components/intelligence/analysis-panel";
 import { Button } from "@/components/ui/button";
 import { CollabPanel } from "@/components/opportunities/collab-panel";
 import { db } from "@/lib/db";
@@ -56,6 +59,7 @@ async function DetailBody({
 
   const tabs = [
     { key: "overview", label: "Overview" },
+    { key: "intelligence", label: "Intelligence" },
     { key: "brief", label: "Brief" },
     { key: "documents", label: "Documents" },
     { key: "requirements", label: "Requirements" },
@@ -67,6 +71,14 @@ async function DetailBody({
   ] as const;
 
   const active = tabs.some((t) => t.key === tab) ? tab : "overview";
+
+  let intelligenceSnapshot = null as ReturnType<
+    typeof getBidoraIntelligenceSnapshot
+  >;
+  if (active === "intelligence") {
+    await ensureOpportunityIntelligence(id).catch(() => null);
+    intelligenceSnapshot = getBidoraIntelligenceSnapshot(session.orgId, id);
+  }
 
   const members = db
     .select({
@@ -236,6 +248,17 @@ async function DetailBody({
         </div>
       ) : null}
 
+      {active === "intelligence" ? (
+        intelligenceSnapshot ? (
+          <IntelligenceAnalysisPanel snapshot={intelligenceSnapshot} />
+        ) : (
+          <EmptyState
+            title="Intelligence unavailable"
+            description="Could not assemble verified Bidora Intelligence for this opportunity."
+          />
+        )
+      ) : null}
+
       {active === "brief" ? (
         brief ? (
           <PursuitBriefPanel brief={brief} />
@@ -334,10 +357,10 @@ async function DetailBody({
               Assignments, tasks, comments, and activity for this pursuit.
             </p>
             <Link
-              href={`/assistant?opportunityId=${id}`}
+              href={`/intelligence?opportunityId=${id}&view=chat`}
               className="text-sm text-[var(--forest)] underline-offset-2 hover:underline"
             >
-              Ask AI assistant about this solicitation →
+              Open Bidora Intelligence chat →
             </Link>
           </div>
           <CollabPanel

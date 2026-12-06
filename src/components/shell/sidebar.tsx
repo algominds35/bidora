@@ -59,6 +59,14 @@ export function AppSidebar({
           !pathname.startsWith("/opportunities/new"))
       );
     }
+    if (href === "/intelligence") {
+      return (
+        pathname === "/intelligence" ||
+        pathname.startsWith("/intelligence/") ||
+        pathname === "/assistant" ||
+        pathname.startsWith("/assistant/")
+      );
+    }
     return pathname === href || pathname.startsWith(`${href}/`);
   }
 

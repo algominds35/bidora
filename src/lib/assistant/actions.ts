@@ -35,6 +35,7 @@ export async function askAssistantAction(
       threadId,
     });
     revalidatePath("/assistant");
+    revalidatePath("/intelligence");
     if (opportunityId) revalidatePath(`/opportunities/${opportunityId}`);
     return {
       ok: true,
