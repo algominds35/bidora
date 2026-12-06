@@ -18,6 +18,8 @@ export type ProjectMatchInput = {
   scopeSummary: string | null;
   relevanceTags: string | null;
   completionYear: number | null;
+  constructionCost?: number | null;
+  squareFootage?: number | null;
   completenessScore: number;
   archivedAt: string | null;
   reviewStatus: string | null;
@@ -62,6 +64,22 @@ function parseList(raw: string | null): string[] {
     .filter(Boolean);
 }
 
+function parseLicenseRecords(raw: string | null): Array<{ state?: string; type?: string }> {
+  if (!raw) return [];
+  try {
+    const v = JSON.parse(raw);
+    if (Array.isArray(v)) {
+      return v.filter((x) => x && typeof x === "object") as Array<{
+        state?: string;
+        type?: string;
+      }>;
+    }
+  } catch {
+    /* fall through */
+  }
+  return [];
+}
+
 function haystack(...parts: Array<string | null | undefined>): string {
   return parts.filter(Boolean).join(" ").toLowerCase();
 }
@@ -70,6 +88,102 @@ function stateFromLocation(location: string | null): string | null {
   if (!location) return null;
   const m = location.match(/\b([A-Z]{2})\b/);
   return m?.[1] ?? null;
+}
+
+function stripSyntheticLabel(text: string): string {
+  return text.replace(/^\[SYNTHETIC DEMO[^\]]*\]\s*/i, "").trim();
+}
+
+function formatMoney(n: number | null | undefined): string | null {
+  if (n == null || Number.isNaN(n)) return null;
+  if (n >= 1_000_000) return `$${(n / 1_000_000).toFixed(1)}M`;
+  if (n >= 1_000) return `$${Math.round(n / 1_000)}K`;
+  return `$${Math.round(n)}`;
+}
+
+function formatComplexity(p: ProjectMatchInput): string | null {
+  const bits = [
+    formatMoney(p.constructionCost ?? null),
+    p.squareFootage != null
+      ? `${p.squareFootage.toLocaleString()} SF`
+      : null,
+  ].filter(Boolean);
+  return bits.length ? bits.join(" · ") : null;
+}
+
+function buildProjectExplanation(
+  p: ProjectMatchInput,
+  hits: MatchHit[],
+  score: number,
+  completenessFactor: number,
+): string {
+  if (hits.length === 0) {
+    return "No structured keyword hits against solicitation text; not recommended without human review.";
+  }
+
+  const reasons = hits
+    .filter((h) => h.weight > 0)
+    .map((h) => h.detail)
+    .join("; ");
+
+  const recordBits: string[] = [];
+  if (p.typology) recordBits.push(`facility type ${p.typology}`);
+  const disc = parseList(p.disciplines);
+  if (disc.length) recordBits.push(`disciplines ${disc.join(", ")}`);
+  const complexity = formatComplexity(p);
+  if (complexity) recordBits.push(`recorded scale ${complexity}`);
+  if (p.ownerClient) recordBits.push(`past performance owner ${p.ownerClient}`);
+  if (p.scopeSummary) {
+    const scope = stripSyntheticLabel(p.scopeSummary).slice(0, 140);
+    if (scope) recordBits.push(`scope “${scope}”`);
+  }
+
+  const record =
+    recordBits.length > 0
+      ? ` Project record: ${recordBits.join("; ")}.`
+      : "";
+
+  return `${reasons}.${record} Weighted score ${score} from ${hits.length} criterion hit(s); library completeness ${p.completenessScore}% (factor ${(completenessFactor * 100).toFixed(0)}%).`;
+}
+
+function buildEmployeeExplanation(
+  e: EmployeeMatchInput,
+  hits: MatchHit[],
+  score: number,
+): string {
+  if (hits.length === 0) return "No personnel criteria hits.";
+
+  const reasons = hits
+    .filter((h) => h.weight !== 0)
+    .map((h) => h.detail)
+    .join("; ");
+
+  const recordBits: string[] = [];
+  if (e.title) recordBits.push(`title ${e.title}`);
+  const disc = parseList(e.disciplines);
+  if (disc.length) recordBits.push(`disciplines ${disc.join(", ")}`);
+  const licenses = parseLicenseRecords(e.licenses);
+  if (licenses.length) {
+    recordBits.push(
+      `licenses ${licenses
+        .map((l) => [l.type, l.state].filter(Boolean).join(" "))
+        .join(", ")}`,
+    );
+  }
+  if (e.yearsExperience != null) {
+    recordBits.push(`${e.yearsExperience} years experience on record`);
+  }
+  if (e.resumeSummary) {
+    const summary = stripSyntheticLabel(e.resumeSummary).slice(0, 120);
+    if (summary) recordBits.push(`profile “${summary}”`);
+  }
+
+  const record =
+    recordBits.length > 0
+      ? ` Personnel record: ${recordBits.join("; ")}.`
+      : "";
+
+  return `${reasons}.${record} Weighted score ${score}.`;
 }
 
 export function matchProjectsToSolicitation(
@@ -118,19 +232,60 @@ export function matchProjectsToSolicitation(
         hits.push({
           criterion: "typology",
           weight: 16,
-          detail: `Typology “${p.typology}” found in solicitation`,
+          detail: `Facility type “${p.typology}” found in solicitation`,
         });
       }
 
-      if (p.ownerType === "federal" && /gsa|va|usace|federal|department of/i.test(reqText)) {
+      if (
+        p.ownerType === "federal" &&
+        /gsa|va|usace|federal|department of|nist|navfac|army|air force/i.test(
+          reqText,
+        )
+      ) {
         hits.push({
           criterion: "owner_type",
           weight: 12,
-          detail: "Federal past performance aligns with federal solicitation language",
+          detail:
+            "Federal past performance aligns with federal solicitation language",
         });
       }
 
-      if (p.firmRole === "prime" && /prime|a\/e services|architect-engineer/i.test(reqText)) {
+      if (p.ownerClient) {
+        const stop = new Set([
+          "dept",
+          "department",
+          "of",
+          "the",
+          "and",
+          "for",
+          "city",
+          "county",
+          "state",
+          "services",
+          "public",
+          "system",
+          "college",
+          "community",
+        ]);
+        const clientTokens = haystack(p.ownerClient)
+          .split(/[^a-z0-9]+/)
+          .filter((w) => w.length > 4 && !stop.has(w));
+        const matchedClient = clientTokens.filter((w) => reqText.includes(w));
+        if (matchedClient.length > 0) {
+          hits.push({
+            criterion: "past_performance",
+            weight: 14,
+            detail: `Past performance client “${p.ownerClient}” overlaps solicitation agency/owner language (${matchedClient.slice(0, 3).join(", ")})`,
+          });
+        }
+      }
+
+      if (
+        p.firmRole === "prime" &&
+        /prime|a\/e services|architect-engineer|brooks act|sf\s*330/i.test(
+          reqText,
+        )
+      ) {
         hits.push({
           criterion: "firm_role",
           weight: 8,
@@ -148,6 +303,22 @@ export function matchProjectsToSolicitation(
         }
       }
 
+      if (p.scopeSummary) {
+        const scope = stripSyntheticLabel(p.scopeSummary).toLowerCase();
+        const scopeTokens = scope
+          .split(/[^a-z0-9/+-]+/)
+          .filter((t) => t.length >= 5)
+          .slice(0, 12);
+        const matched = scopeTokens.filter((t) => reqText.includes(t));
+        if (matched.length >= 2) {
+          hits.push({
+            criterion: "scope",
+            weight: 10,
+            detail: `Scope keywords from project record appear in solicitation (${matched.slice(0, 4).join(", ")})`,
+          });
+        }
+      }
+
       if (p.completionYear && p.completionYear >= new Date().getFullYear() - 10) {
         hits.push({
           criterion: "recency",
@@ -157,14 +328,19 @@ export function matchProjectsToSolicitation(
       }
 
       // Completeness dampener — incomplete refs cannot score as if complete
-      const completenessFactor = Math.min(1, Math.max(0.4, p.completenessScore / 100));
+      const completenessFactor = Math.min(
+        1,
+        Math.max(0.4, p.completenessScore / 100),
+      );
       const raw = hits.reduce((s, h) => s + h.weight, 0);
       const score = Math.round(Math.min(100, raw) * completenessFactor);
 
-      const explanation =
-        hits.length === 0
-          ? "No structured keyword hits against solicitation text; not recommended without human review."
-          : `Score ${score} from ${hits.length} criterion hit(s); completeness factor ${(completenessFactor * 100).toFixed(0)}% (library completeness ${p.completenessScore}).`;
+      const explanation = buildProjectExplanation(
+        p,
+        hits,
+        score,
+        completenessFactor,
+      );
 
       return { projectId: p.id, score, explanation, hits };
     })
@@ -194,6 +370,7 @@ export function matchEmployeesToSolicitation(
     .map((e) => {
       const hits: MatchHit[] = [];
       const disc = parseList(e.disciplines);
+      const licenses = parseLicenseRecords(e.licenses);
 
       for (const d of disc) {
         if (reqText.includes(d.toLowerCase())) {
@@ -213,11 +390,27 @@ export function matchEmployeesToSolicitation(
         });
       }
 
-      if (/license|registered|pe\b|ra\b|architect|engineer/i.test(reqText) && e.licenses) {
+      if (
+        /license|registered|pe\b|ra\b|architect|engineer/i.test(reqText) &&
+        licenses.length > 0
+      ) {
+        const label = licenses
+          .map((l) => [l.type, l.state].filter(Boolean).join(" "))
+          .join(", ");
         hits.push({
           criterion: "license",
           weight: 18,
-          detail: "Solicitation mentions licensure; employee has license records",
+          detail: `Solicitation mentions licensure; personnel record lists ${label}`,
+        });
+      } else if (
+        /license|registered|pe\b|ra\b|architect|engineer/i.test(reqText) &&
+        e.licenses
+      ) {
+        hits.push({
+          criterion: "license",
+          weight: 18,
+          detail:
+            "Solicitation mentions licensure; employee has license records",
         });
       }
 
@@ -225,8 +418,24 @@ export function matchEmployeesToSolicitation(
         hits.push({
           criterion: "experience",
           weight: 10,
-          detail: `${e.yearsExperience} years experience (seniority heuristic)`,
+          detail: `${e.yearsExperience} years experience on personnel record`,
         });
+      }
+
+      if (e.resumeSummary) {
+        const summary = stripSyntheticLabel(e.resumeSummary).toLowerCase();
+        const tokens = summary
+          .split(/[^a-z0-9/+-]+/)
+          .filter((t) => t.length >= 5)
+          .slice(0, 10);
+        const matched = tokens.filter((t) => reqText.includes(t));
+        if (matched.length >= 2) {
+          hits.push({
+            criterion: "profile",
+            weight: 8,
+            detail: `Resume/profile keywords overlap solicitation (${matched.slice(0, 3).join(", ")})`,
+          });
+        }
       }
 
       if (e.availability === "unavailable") {
@@ -245,11 +454,14 @@ export function matchEmployeesToSolicitation(
         });
       }
 
-      const score = Math.max(0, Math.min(100, hits.reduce((s, h) => s + h.weight, 0)));
-      const explanation =
-        hits.length === 0
-          ? "No personnel criteria hits."
-          : `Score ${score} from weighted hits: ${hits.map((h) => h.criterion).join(", ")}.`;
+      const score = Math.max(
+        0,
+        Math.min(
+          100,
+          hits.reduce((s, h) => s + h.weight, 0),
+        ),
+      );
+      const explanation = buildEmployeeExplanation(e, hits, score);
 
       return { employeeId: e.id, score, explanation, hits };
     })

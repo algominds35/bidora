@@ -57,6 +57,7 @@ function markChecklist(
 
 export async function createApplicationFromOpportunity(
   opportunityId: string,
+  formData?: FormData,
 ): Promise<void> {
   const session = await requireSession();
   authorize(session, "content.edit");
@@ -116,7 +117,15 @@ export async function createApplicationFromOpportunity(
     })
     .run();
 
-  // Prefer Bidora Intelligence match-run recommendations; fall back to verified completeness.
+  // Prefer explicit SF 330 selections from Intelligence, then match-run
+  // recommendations, then verified completeness fallback.
+  const selectedProjectIds = formData
+    ? formData.getAll("projectId").map(String).filter(Boolean)
+    : [];
+  const selectedEmployeeIds = formData
+    ? formData.getAll("employeeId").map(String).filter(Boolean)
+    : [];
+
   const { latestMatchRun } = await import("@/lib/queries/library");
   const match = latestMatchRun(session.orgId!, opportunityId);
   const matchedProjectIds = (match?.projectMatches || [])
@@ -152,13 +161,17 @@ export async function createApplicationFromOpportunity(
     .slice(0, 5);
 
   const projectIds =
-    matchedProjectIds.length > 0
-      ? matchedProjectIds
-      : verifiedProjects.map((p) => p.id);
+    selectedProjectIds.length > 0
+      ? selectedProjectIds.slice(0, 10)
+      : matchedProjectIds.length > 0
+        ? matchedProjectIds
+        : verifiedProjects.map((p) => p.id);
   const employeeIds =
-    matchedEmployeeIds.length > 0
-      ? matchedEmployeeIds
-      : verifiedEmployees.map((e) => e.id);
+    selectedEmployeeIds.length > 0
+      ? selectedEmployeeIds.slice(0, 10)
+      : matchedEmployeeIds.length > 0
+        ? matchedEmployeeIds
+        : verifiedEmployees.map((e) => e.id);
 
   populateApplicationFromLibrary({
     applicationId: id,

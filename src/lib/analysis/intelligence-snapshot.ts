@@ -88,10 +88,17 @@ export type IntelligenceSnapshot = {
     score: number;
     explanation: string;
     typology: string | null;
+    disciplines: string[];
+    scopeSummary: string | null;
+    firmRole: string | null;
+    squareFootage: number | null;
+    locationLabel: string | null;
     coverImageUrl: string | null;
     constructionCost: number | null;
     completionYear: number | null;
     ownerClient: string | null;
+    isSynthetic: boolean;
+    hitDetails: string[];
   }>;
   people: Array<{
     id: string;
@@ -101,6 +108,11 @@ export type IntelligenceSnapshot = {
     explanation: string;
     photoUrl: string | null;
     yearsExperience: number | null;
+    disciplines: string[];
+    licenses: string[];
+    resumeSummary: string | null;
+    isSynthetic: boolean;
+    hitDetails: string[];
   }>;
   eligibilityCriteria: Array<{
     label: string;
@@ -123,6 +135,58 @@ export type IntelligenceSnapshot = {
   goNoGoDecision: string | null;
   goNoGoSummary: string | null;
 };
+
+function dedupeByKey<T>(rows: T[], keyFn: (row: T) => string): T[] {
+  const seen = new Set<string>();
+  const out: T[] = [];
+  for (const row of rows) {
+    const key = keyFn(row);
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push(row);
+  }
+  return out;
+}
+
+function parseJsonStringList(raw: string | null | undefined): string[] {
+  if (!raw) return [];
+  try {
+    const v = JSON.parse(raw);
+    if (Array.isArray(v)) return v.map(String).filter(Boolean);
+  } catch {
+    /* fall through */
+  }
+  return raw
+    .split(",")
+    .map((s) => s.trim())
+    .filter(Boolean);
+}
+
+function parseHitDetails(raw: string | null | undefined): string[] {
+  if (!raw) return [];
+  try {
+    const v = JSON.parse(raw) as Array<{ detail?: string; weight?: number }>;
+    if (!Array.isArray(v)) return [];
+    return v
+      .filter((h) => h && (h.weight == null || h.weight > 0) && h.detail)
+      .map((h) => String(h.detail));
+  } catch {
+    return [];
+  }
+}
+
+function parseLicenseLabels(raw: string | null | undefined): string[] {
+  if (!raw) return [];
+  try {
+    const v = JSON.parse(raw) as Array<{ type?: string; state?: string }>;
+    if (!Array.isArray(v)) return [];
+    return v
+      .map((l) => [l.type, l.state].filter(Boolean).join(" ").trim())
+      .filter(Boolean);
+  } catch {
+    return [];
+  }
+}
 
 function parseScorecard(raw: string | null | undefined): {
   mandatoryFailures?: Array<{
@@ -564,26 +628,52 @@ export function getBidoraIntelligenceSnapshot(
     },
     summary: summaryParts.join(" "),
     requirements: reqRows,
-    projects: (match?.projectMatches || []).slice(0, 8).map((p) => ({
-      id: p.projectId,
-      name: p.projectName,
-      score: p.score,
-      explanation: p.explanation || "",
-      typology: p.typology,
-      coverImageUrl: p.coverImageUrl ?? null,
-      constructionCost: p.constructionCost ?? null,
-      completionYear: p.completionYear ?? null,
-      ownerClient: p.ownerClient ?? null,
-    })),
-    people: (match?.employeeMatches || []).slice(0, 8).map((e) => ({
-      id: e.employeeId,
-      fullName: e.fullName,
-      title: e.title,
-      score: e.score,
-      explanation: e.explanation || "",
-      photoUrl: e.photoUrl ?? null,
-      yearsExperience: e.yearsExperience ?? null,
-    })),
+    projects: dedupeByKey(
+      (match?.projectMatches || []).map((p) => {
+        const hits = parseHitDetails(p.criteriaHits);
+        return {
+          id: p.projectId,
+          name: p.projectName,
+          score: p.score,
+          explanation: p.explanation || "",
+          typology: p.typology,
+          disciplines: parseJsonStringList(p.disciplines),
+          scopeSummary: p.scopeSummary ?? null,
+          firmRole: p.firmRole ?? null,
+          squareFootage: p.squareFootage ?? null,
+          locationLabel:
+            [p.locationCity, p.locationState].filter(Boolean).join(", ") ||
+            null,
+          coverImageUrl: p.coverImageUrl ?? null,
+          constructionCost: p.constructionCost ?? null,
+          completionYear: p.completionYear ?? null,
+          ownerClient: p.ownerClient ?? null,
+          isSynthetic: Boolean(p.isSynthetic),
+          hitDetails: hits,
+        };
+      }),
+      (p) => p.name.toLowerCase(),
+    ).slice(0, 8),
+    people: dedupeByKey(
+      (match?.employeeMatches || []).map((e) => {
+        const hits = parseHitDetails(e.criteriaHits);
+        return {
+          id: e.employeeId,
+          fullName: e.fullName,
+          title: e.title,
+          score: e.score,
+          explanation: e.explanation || "",
+          photoUrl: e.photoUrl ?? null,
+          yearsExperience: e.yearsExperience ?? null,
+          disciplines: parseJsonStringList(e.disciplines),
+          licenses: parseLicenseLabels(e.licenses),
+          resumeSummary: e.resumeSummary ?? null,
+          isSynthetic: Boolean(e.isSynthetic),
+          hitDetails: hits,
+        };
+      }),
+      (p) => p.fullName.toLowerCase(),
+    ).slice(0, 8),
     eligibilityCriteria: (scorecard?.criteria || [])
       .filter((c) => c.label)
       .slice(0, 12)

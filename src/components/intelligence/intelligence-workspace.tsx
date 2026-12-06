@@ -427,11 +427,11 @@ export function IntelligenceWorkspace({
       ) : null}
 
       {tab === "projects" ? (
-        <ProjectsTab snapshot={snapshot} />
+        <ProjectsTab snapshot={snapshot} sf330Ok={sf330Ok} />
       ) : null}
 
       {tab === "personnel" ? (
-        <PersonnelTab snapshot={snapshot} />
+        <PersonnelTab snapshot={snapshot} sf330Ok={sf330Ok} />
       ) : null}
 
       {tab === "documents" ? (
@@ -585,6 +585,9 @@ function AnalysisTab({
             people={snapshot.people}
             projectsHref={`${base}&view=projects`}
             peopleHref={`${base}&view=personnel`}
+            opportunityId={snapshot.opportunity.id}
+            sf330Ok={sf330Ok}
+            applicationId={snapshot.applicationId}
           />
         </section>
       </div>
@@ -757,102 +760,70 @@ function RequirementsTab({ snapshot }: { snapshot: IntelligenceSnapshot }) {
   );
 }
 
-function ProjectsTab({ snapshot }: { snapshot: IntelligenceSnapshot }) {
+function ProjectsTab({
+  snapshot,
+  sf330Ok,
+}: {
+  snapshot: IntelligenceSnapshot;
+  sf330Ok: boolean;
+}) {
   return (
     <section className="rounded-xl border border-[#e5e7eb] bg-white p-5">
       <h2 className="text-[15px] font-semibold">Recommended projects</h2>
       <p className="mt-1 text-[13px] text-[#6b7280]">
         Matched against this firm&apos;s verified project library only — never
-        another tenant.
+        another tenant. Explanations cite solicitation hits and project-record
+        fields only.
       </p>
       {snapshot.projects.length === 0 ? (
         <p className="mt-4 text-[13px] text-[#6b7280]">
           No project matches yet. Add verified projects, then refresh analysis.
         </p>
       ) : (
-        <ul className="mt-4 space-y-3">
-          {snapshot.projects.map((p) => (
-            <li key={p.id}>
-              <Link
-                href={`/projects/${p.id}`}
-                className="flex gap-3 rounded-lg border border-[#e5e7eb] p-3 hover:bg-[#fafafa]"
-              >
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img
-                  src={p.coverImageUrl || "/demo/projects/civic-campus.svg"}
-                  alt=""
-                  className="h-16 w-20 rounded object-cover ring-1 ring-black/5"
-                />
-                <div className="min-w-0 flex-1">
-                  <p className="font-medium text-[#111827]">{p.name}</p>
-                  <p className="text-[12px] text-[#6b7280]">
-                    {[
-                      formatMoney(p.constructionCost),
-                      p.completionYear,
-                      p.ownerClient,
-                    ]
-                      .filter(Boolean)
-                      .join(" · ")}
-                  </p>
-                  <p className="mt-1 text-[12px] text-[#4b5563]">
-                    {p.explanation || `${Math.round(p.score)}% relevance`}
-                  </p>
-                  <span className="mt-1.5 inline-flex rounded-full bg-[#e6f6ec] px-2 py-0.5 text-[11px] font-medium text-[#0d6b3a]">
-                    Relevant experience
-                  </span>
-                </div>
-                <ChevronRight className="mt-2 h-4 w-4 shrink-0 text-[#9ca3af]" />
-              </Link>
-            </li>
-          ))}
-        </ul>
+        <MatchingAssetsTabs
+          projects={snapshot.projects}
+          people={snapshot.people}
+          projectsHref={`/assistant?opportunityId=${snapshot.opportunity.id}&view=projects`}
+          peopleHref={`/assistant?opportunityId=${snapshot.opportunity.id}&view=personnel`}
+          opportunityId={snapshot.opportunity.id}
+          sf330Ok={sf330Ok}
+          applicationId={snapshot.applicationId}
+          initialTab="projects"
+        />
       )}
     </section>
   );
 }
 
-function PersonnelTab({ snapshot }: { snapshot: IntelligenceSnapshot }) {
+function PersonnelTab({
+  snapshot,
+  sf330Ok,
+}: {
+  snapshot: IntelligenceSnapshot;
+  sf330Ok: boolean;
+}) {
   return (
     <section className="rounded-xl border border-[#e5e7eb] bg-white p-5">
       <h2 className="text-[15px] font-semibold">Recommended personnel</h2>
       <p className="mt-1 text-[13px] text-[#6b7280]">
         Based on verified licenses, experience, and project history in this
-        workspace.
+        workspace — not invented qualifications.
       </p>
       {snapshot.people.length === 0 ? (
         <p className="mt-4 text-[13px] text-[#6b7280]">
           No personnel matches yet.
         </p>
       ) : (
-        <ul className="mt-4 space-y-3">
-          {snapshot.people.map((p) => (
-            <li key={p.id}>
-              <Link
-                href={`/people/${p.id}`}
-                className="flex items-center gap-3 rounded-lg border border-[#e5e7eb] p-3 hover:bg-[#fafafa]"
-              >
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img
-                  src={p.photoUrl || "/demo/people/jordan-blake.svg"}
-                  alt=""
-                  className="h-12 w-12 rounded-full object-cover ring-2 ring-white"
-                />
-                <div className="min-w-0 flex-1">
-                  <p className="font-medium text-[#111827]">{p.fullName}</p>
-                  <p className="text-[12px] text-[#6b7280]">
-                    {[p.title, p.yearsExperience != null ? `${p.yearsExperience} yrs` : null]
-                      .filter(Boolean)
-                      .join(" · ")}
-                  </p>
-                  <p className="mt-1 text-[12px] text-[#4b5563]">
-                    {p.explanation || `${Math.round(p.score)}% match`}
-                  </p>
-                </div>
-                <ChevronRight className="h-4 w-4 shrink-0 text-[#9ca3af]" />
-              </Link>
-            </li>
-          ))}
-        </ul>
+        <MatchingAssetsTabs
+          projects={snapshot.projects}
+          people={snapshot.people}
+          projectsHref={`/assistant?opportunityId=${snapshot.opportunity.id}&view=projects`}
+          peopleHref={`/assistant?opportunityId=${snapshot.opportunity.id}&view=personnel`}
+          opportunityId={snapshot.opportunity.id}
+          sf330Ok={sf330Ok}
+          applicationId={snapshot.applicationId}
+          initialTab="people"
+        />
       )}
     </section>
   );
@@ -960,7 +931,9 @@ function Sf330Tab({
         <div className="mt-3 space-y-3">
           <p className="text-[13px] text-[#4b5563]">
             Generate a structured SF 330 draft from recommended projects and
-            personnel. Missing fields will be highlighted for review.
+            personnel. Select items on Analysis / Projects / Personnel first, or
+            create with the top match-run recommendations. Missing fields will be
+            highlighted for review.
           </p>
           <form
             action={createApplicationFromOpportunity.bind(
@@ -968,6 +941,22 @@ function Sf330Tab({
               snapshot.opportunity.id,
             )}
           >
+            {snapshot.projects.slice(0, 5).map((p) => (
+              <input
+                key={`sf-p-${p.id}`}
+                type="hidden"
+                name="projectId"
+                value={p.id}
+              />
+            ))}
+            {snapshot.people.slice(0, 5).map((p) => (
+              <input
+                key={`sf-e-${p.id}`}
+                type="hidden"
+                name="employeeId"
+                value={p.id}
+              />
+            ))}
             <Button type="submit" size="sm">
               Create SF 330 draft
             </Button>
