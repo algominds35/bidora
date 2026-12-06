@@ -9,9 +9,22 @@ import path from "node:path";
  */
 export function resolveSqlitePath(): string {
   const raw = process.env.DATABASE_URL || "file:./data/bidora.sqlite";
-  let filePath = raw.startsWith("file:") ? raw.slice("file:".length) : raw;
+  // Neon/Postgres URIs are not filesystem paths. Local SQLite is only a
+  // mirror/fallback — never path.join() a postgresql:// string (that blows up
+  // mkdirSync during Vercel build/runtime when VERCEL isn't set yet).
+  const isPostgres =
+    raw.startsWith("postgres://") || raw.startsWith("postgresql://");
+  let filePath = isPostgres
+    ? "./data/bidora.sqlite"
+    : raw.startsWith("file:")
+      ? raw.slice("file:".length)
+      : raw;
   // Vercel/Lambda: only /tmp is writable
-  if (process.env.VERCEL || process.env.AWS_LAMBDA_FUNCTION_NAME || process.env.BIDORA_SQLITE_TMP === "1") {
+  if (
+    process.env.VERCEL ||
+    process.env.AWS_LAMBDA_FUNCTION_NAME ||
+    process.env.BIDORA_SQLITE_TMP === "1"
+  ) {
     filePath = "/tmp/bidora.sqlite";
   }
   const absolute = path.isAbsolute(filePath)
