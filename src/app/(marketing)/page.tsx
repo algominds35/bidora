@@ -72,7 +72,7 @@ export default function MarketingHomePage() {
     <div className="relative min-h-screen overflow-x-hidden bg-[var(--cloud)]">
       <main>
         {/* Single HTML hero — no screenshot image (sharp + clickable) */}
-        <section className="relative isolate min-h-[100svh] overflow-hidden bg-[#12382d] text-white">
+        <section className="relative isolate min-h-[100svh] overflow-x-clip bg-[#12382d] text-white">
           <div
             aria-hidden
             className="pointer-events-none absolute inset-0"
@@ -86,7 +86,7 @@ export default function MarketingHomePage() {
           />
 
           <header className="relative z-20">
-            <div className="mx-auto flex max-w-7xl items-center justify-between px-5 py-5 md:px-8 lg:px-10">
+            <div className="mx-auto flex max-w-[1360px] items-center justify-between px-5 py-5 md:px-8 lg:px-8">
               <BidoraLogo size="md" tone="onDark" />
               <nav className="absolute left-1/2 hidden -translate-x-1/2 items-center gap-8 text-[13px] text-white/80 lg:flex">
                 <a href="#pillars" className="transition hover:text-white">
@@ -121,8 +121,8 @@ export default function MarketingHomePage() {
             </div>
           </header>
 
-          <div className="relative z-10 mx-auto grid max-w-[1400px] items-center gap-8 px-5 pb-16 pt-6 md:px-8 lg:grid-cols-[minmax(0,0.88fr)_minmax(0,1.22fr)] lg:gap-4 lg:px-8 lg:pb-16 lg:pt-8">
-            <div className="animate-fade-up max-w-xl lg:pr-2">
+          <div className="relative z-10 mx-auto grid max-w-[1360px] items-start gap-8 px-5 pb-14 pt-6 md:px-8 lg:grid-cols-[minmax(0,0.9fr)_minmax(0,1.2fr)] lg:items-center lg:gap-8 lg:px-8 lg:pb-16 lg:pt-8">
+            <div className="animate-fade-up max-w-xl">
               <div className="inline-flex max-w-full items-center gap-2 rounded-full border border-white/20 bg-black/20 px-3 py-1.5">
                 <UsFlag className="h-3 w-[18px] shrink-0" />
                 <span className="text-[10px] font-semibold uppercase tracking-[0.08em] text-white/90">
@@ -178,10 +178,8 @@ export default function MarketingHomePage() {
               </div>
             </div>
 
-            <div className="animate-fade-up-delay relative min-w-0 lg:-mr-8 lg:min-h-[540px] lg:pt-6 xl:-mr-16">
-              <div className="lg:absolute lg:inset-x-0 lg:bottom-0 lg:top-8 lg:flex lg:items-center lg:right-[-8%]">
-                <HeroProductPreview />
-              </div>
+            <div className="animate-fade-up-delay relative min-w-0 overflow-visible">
+              <HeroProductPreview />
             </div>
           </div>
         </section>

@@ -162,26 +162,25 @@ body {
   animation: mint-pulse 6s ease-in-out infinite;
 }
 
+/* Hero product window — nearly front-facing (≤2°) */
 .hero-product-stage {
-  perspective: 1800px;
+  perspective: 2400px;
 }
 
-.hero-product-preview {
-  transform: rotateY(-14deg) rotateX(5deg) rotateZ(1.5deg);
-  transform-origin: center left;
-  filter: drop-shadow(0 35px 60px rgba(0, 0, 0, 0.45));
-  transition: transform 0.55s cubic-bezier(0.22, 1, 0.36, 1);
+.hero-product-window {
+  transform: rotateY(-1.5deg) rotateX(0.4deg);
+  transform-origin: left center;
+  transition: transform 0.45s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 @media (min-width: 1024px) {
-  .hero-product-preview:hover {
-    transform: rotateY(-10deg) rotateX(3deg) rotateZ(0.5deg) translateY(-4px);
+  .hero-product-window:hover {
+    transform: rotateY(-1deg) rotateX(0.2deg) translateY(-2px);
   }
 }
 
 @media (max-width: 1023px) {
-  .hero-product-preview {
+  .hero-product-window {
     transform: none;
-    filter: drop-shadow(0 20px 40px rgba(0, 0, 0, 0.35));
   }
 }
