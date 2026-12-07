@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { Figtree, Syne } from "next/font/google";
+import { Analytics } from "@vercel/analytics/react";
 import { BRAND } from "@/lib/constants";
 import "./globals.css";
 
@@ -35,6 +36,7 @@ export default function RootLayout({
     >
       <body className="min-h-full font-sans text-[var(--charcoal)]">
         {children}
+        <Analytics />
       </body>
     </html>
   );
