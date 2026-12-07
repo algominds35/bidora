@@ -25,8 +25,19 @@ const CANVAS_H = 900;
 /** ~14% of 1600 */
 const SIDEBAR_W = 224;
 
+/** Local photographic assets reused from the Northridge demo library. */
+const HERO_PROJECT_PHOTOS = {
+  mayport: "/images/demo-projects/fort-carson-barracks.jpg",
+  jacksonville: "/images/demo-projects/nas-jacksonville-utilities.jpg",
+} as const;
+
+const HERO_PERSON_PHOTOS = {
+  taylor: "/demo/people/taylor-brooks.jpg",
+  riley: "/demo/people/riley-chen.jpg",
+} as const;
+
 /**
- * Landing-hero product visualization.
+ * Landing-hero product visualization (public marketing homepage only).
  * Fixed 1600×900 desktop composition, scaled via SVG viewBox so the
  * dashboard never reflows into narrow columns.
  */
@@ -35,7 +46,7 @@ export function HeroProductPreview() {
     <div
       className="hero-product-stage"
       role="img"
-      aria-label="Bidora Opportunity Analysis demonstration — sample data"
+      aria-label="Bidora Opportunity Analysis demonstration — sample data with illustrative project photographs and personnel headshots"
     >
       <div className="hero-product-window">
         <svg
@@ -49,7 +60,7 @@ export function HeroProductPreview() {
             <div
               // xhtml root required inside foreignObject
               {...{ xmlns: "http://www.w3.org/1999/xhtml" }}
-              className="flex overflow-hidden bg-white text-[#1a1f1c]"
+              className="flex overflow-hidden bg-white text-[#0f1410]"
               style={{ width: CANVAS_W, height: CANVAS_H }}
             >
               <DashboardCanvas />
@@ -85,39 +96,39 @@ function DashboardCanvas() {
         </nav>
       </aside>
 
-      <div className="flex min-w-0 flex-1 flex-col bg-[#f7f8f7] px-7 py-5">
-        <div className="mb-2 flex items-center justify-between gap-3">
-          <p className="whitespace-nowrap text-[15px] text-[#8a918c]">
+      <div className="flex min-w-0 flex-1 flex-col bg-[#f3f5f3] px-6 py-4">
+        <div className="mb-1.5 flex items-center justify-between gap-3">
+          <p className="whitespace-nowrap text-[14px] font-medium text-[#5b635e]">
             Discover <span className="mx-1.5 text-[#c4c9c6]">›</span>
             Opportunity Analysis
           </p>
-          <span className="whitespace-nowrap rounded border border-[#e5e7eb] bg-white px-2.5 py-1 text-[12px] font-medium uppercase tracking-wide text-[#6b7280]">
-            Demonstration data
+          <span className="whitespace-nowrap rounded border border-[#d7ddd8] bg-white px-2.5 py-1 text-[11px] font-semibold uppercase tracking-wide text-[#3f4742]">
+            Demonstration data · Illustrative photos
           </span>
         </div>
 
-        <h3 className="whitespace-nowrap text-[32px] font-semibold tracking-tight text-[#0f1410]">
+        <h3 className="whitespace-nowrap text-[30px] font-semibold tracking-tight text-[#0a0f0c]">
           Naval Air Station Jacksonville – Engineering Services
         </h3>
 
-        <div className="mt-3.5 flex flex-nowrap gap-2.5">
+        <div className="mt-2.5 flex flex-nowrap gap-2">
           <MetaChip>
             <UsFlag className="h-[12px] w-[17px]" />
             SAM.gov
           </MetaChip>
           <MetaChip>Solicitation: N69450-26-R-0012</MetaChip>
           <MetaChip>
-            <Building2 className="h-4 w-4 text-[#6b7280]" />
+            <Building2 className="h-4 w-4 text-[#4b5563]" />
             Agency: U.S. Navy
           </MetaChip>
           <MetaChip>
-            <Calendar className="h-4 w-4 text-[#6b7280]" />
+            <Calendar className="h-4 w-4 text-[#4b5563]" />
             Due: Feb 20, 2026
           </MetaChip>
           <MetaChip>A/E Services</MetaChip>
         </div>
 
-        <div className="mt-5 flex flex-nowrap gap-9 border-b border-[#e5e7eb] text-[16px]">
+        <div className="mt-3.5 flex flex-nowrap gap-9 border-b border-[#d7ddd8] text-[15px]">
           {[
             ["Analysis", true],
             ["Requirements", false],
@@ -129,8 +140,8 @@ function DashboardCanvas() {
               key={String(label)}
               className={
                 active
-                  ? "whitespace-nowrap border-b-[3px] border-[#002E1C] pb-3 font-semibold text-[#002E1C]"
-                  : "whitespace-nowrap pb-3 text-[#6b7280]"
+                  ? "whitespace-nowrap border-b-[3px] border-[#002E1C] pb-2.5 font-semibold text-[#002E1C]"
+                  : "whitespace-nowrap pb-2.5 font-medium text-[#5b635e]"
               }
             >
               {label}
@@ -138,15 +149,18 @@ function DashboardCanvas() {
           ))}
         </div>
 
-        <div className="mt-4 grid min-h-0 flex-1 grid-cols-3 grid-rows-2 gap-3.5">
-          <Panel title="Qualification Fit">
-            <div className="flex h-full items-center gap-5">
+        <div className="mt-3 grid min-h-0 flex-1 grid-cols-3 grid-rows-2 gap-3">
+          <Panel title="Qualification Fit" emphasize>
+            <div className="flex h-full items-center gap-4">
               <FitRing value={92} />
               <div className="min-w-0">
-                <span className="inline-flex whitespace-nowrap rounded-full bg-[#e6f6ec] px-2.5 py-1 text-[14px] font-semibold text-[#0d6b3a]">
+                <p className="text-[13px] font-semibold uppercase tracking-wide text-[#5b635e]">
+                  Library match
+                </p>
+                <span className="mt-1.5 inline-flex whitespace-nowrap rounded-full bg-[#d8f3e3] px-3 py-1 text-[15px] font-bold text-[#065f32]">
                   Strong Fit
                 </span>
-                <ul className="mt-4 space-y-3 text-[16px] text-[#374151]">
+                <ul className="mt-3 space-y-2 text-[15px] font-medium text-[#1f2937]">
                   <CheckLine>Meets key qualifications</CheckLine>
                   <CheckLine>Relevant project experience</CheckLine>
                   <CheckLine>Qualified personnel available</CheckLine>
@@ -156,23 +170,23 @@ function DashboardCanvas() {
           </Panel>
 
           <Panel title="Mandatory Requirements">
-            <ul className="flex h-full flex-col justify-center space-y-3.5 text-[16px]">
+            <ul className="flex h-full flex-col justify-center space-y-2.5 text-[15px] font-medium">
               <CheckLine>Active professional licenses</CheckLine>
               <CheckLine>Minimum 5 years A/E experience</CheckLine>
               <CheckLine>Relevant project experience (3)</CheckLine>
-              <li className="flex items-center gap-2.5 whitespace-nowrap rounded bg-[#fff8e8] px-3 py-2.5 text-[#7a4d00]">
+              <li className="flex items-center gap-2.5 whitespace-nowrap rounded bg-[#fff4d9] px-2.5 py-2 text-[#6b3f00]">
                 <CircleAlert className="h-5 w-5 shrink-0 text-[#d97706]" />
-                <span className="font-medium">Updated insurance certificate</span>
+                <span className="font-semibold">Updated insurance certificate</span>
               </li>
             </ul>
           </Panel>
 
           <Panel title="Next Steps">
-            <div className="flex h-full flex-col justify-center space-y-3.5">
+            <div className="flex h-full flex-col justify-center space-y-2.5">
               <button
                 type="button"
                 tabIndex={-1}
-                className="flex w-full items-center justify-between rounded-md bg-[#002E1C] px-4 py-3.5 text-left text-[16px] font-semibold text-white"
+                className="flex w-full items-center justify-between rounded-md bg-[#002E1C] px-3.5 py-3 text-left text-[15px] font-semibold text-white"
               >
                 <span className="inline-flex items-center gap-2.5 whitespace-nowrap">
                   <FileText className="h-5 w-5" />
@@ -183,15 +197,15 @@ function DashboardCanvas() {
               <button
                 type="button"
                 tabIndex={-1}
-                className="flex w-full items-center gap-2.5 whitespace-nowrap rounded-md border border-[#e5e7eb] bg-white px-4 py-3.5 text-left text-[16px] font-medium text-[#1f2937]"
+                className="flex w-full items-center gap-2.5 whitespace-nowrap rounded-md border border-[#d7ddd8] bg-white px-3.5 py-3 text-left text-[15px] font-semibold text-[#1f2937]"
               >
-                <Eye className="h-5 w-5 text-[#6b7280]" />
+                <Eye className="h-5 w-5 text-[#4b5563]" />
                 Review compliance
               </button>
               <button
                 type="button"
                 tabIndex={-1}
-                className="flex w-full items-center gap-2.5 whitespace-nowrap rounded-md border border-[#e5e7eb] bg-white px-4 py-3.5 text-left text-[16px] font-medium text-[#1f2937]"
+                className="flex w-full items-center gap-2.5 whitespace-nowrap rounded-md border border-[#d7ddd8] bg-white px-3.5 py-3 text-left text-[15px] font-semibold text-[#1f2937]"
               >
                 <AlertTriangle className="h-5 w-5 text-[#d97706]" />
                 Review missing evidence (1)
@@ -200,60 +214,68 @@ function DashboardCanvas() {
           </Panel>
 
           <Panel title="Recommended Projects (2)">
-            <ul className="flex h-full flex-col justify-center space-y-4">
+            <ul className="flex h-full flex-col justify-center space-y-3">
               <ProjectRow
                 title="NAS Mayport – Facility Upgrades"
-                meta="$4.2M · 2023"
-                variant="campus"
+                meta="$4.2M · 2023 · Military facility"
+                photoSrc={HERO_PROJECT_PHOTOS.mayport}
+                photoAlt="Illustrative photograph — military facility campus (synthetic demo)"
               />
               <ProjectRow
                 title="NAS Jacksonville – Utilities Design"
-                meta="$3.8M · 2022"
-                variant="utilities"
+                meta="$3.8M · 2022 · Utilities / infrastructure"
+                photoSrc={HERO_PROJECT_PHOTOS.jacksonville}
+                photoAlt="Illustrative photograph — NAS Jacksonville utilities design (synthetic demo)"
               />
             </ul>
+            <p className="mt-2 text-[11px] font-medium text-[#6b7280]">
+              Illustrative project photographs · synthetic demo library
+            </p>
           </Panel>
 
           <Panel title="Recommended Personnel (2)">
-            <ul className="flex h-full flex-col justify-center space-y-4">
+            <ul className="flex h-full flex-col justify-center space-y-3">
               <PersonRow
-                initials="JD"
-                name="John Davis, PE"
-                meta="Project Manager · 14 yrs"
-                tone="#1a4a38"
+                name="Taylor Brooks, PE"
+                meta="Project Manager · 15 yrs"
+                photoSrc={HERO_PERSON_PHOTOS.taylor}
+                photoAlt="Illustrative headshot — Taylor Brooks (synthetic demo)"
               />
               <PersonRow
-                initials="SM"
-                name="Sarah Miller, PE"
-                meta="Civil Engineer · 11 yrs"
-                tone="#2a5a48"
+                name="Riley Chen, PE"
+                meta="Civil Project Manager · 11 yrs"
+                photoSrc={HERO_PERSON_PHOTOS.riley}
+                photoAlt="Illustrative headshot — Riley Chen (synthetic demo)"
               />
             </ul>
+            <p className="mt-2 text-[11px] font-medium text-[#6b7280]">
+              Illustrative personnel photographs · synthetic demo library
+            </p>
           </Panel>
 
           <Panel title="Missing Evidence / Risks">
-            <ul className="flex h-full flex-col justify-center space-y-3.5">
-              <li className="rounded bg-[#fff8e8] px-3 py-3">
+            <ul className="flex h-full flex-col justify-center space-y-2.5">
+              <li className="rounded bg-[#fff4d9] px-3 py-2.5">
                 <div className="flex items-start gap-2">
                   <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-[#d97706]" />
                   <div className="min-w-0">
-                    <p className="whitespace-nowrap text-[16px] font-semibold text-[#7a4d00]">
+                    <p className="whitespace-nowrap text-[15px] font-bold text-[#6b3f00]">
                       Updated insurance certificate
                     </p>
-                    <p className="mt-0.5 whitespace-nowrap text-[13px] text-[#9a6b20]">
+                    <p className="mt-0.5 whitespace-nowrap text-[13px] font-medium text-[#8a5a12]">
                       Current certificate expires in 14 days
                     </p>
                   </div>
                 </div>
               </li>
-              <li className="rounded bg-[#eef5fb] px-3 py-3">
+              <li className="rounded bg-[#e8f1fb] px-3 py-2.5">
                 <div className="flex items-start gap-2">
                   <Info className="mt-0.5 h-5 w-5 shrink-0 text-[#2563eb]" />
                   <div className="min-w-0">
-                    <p className="whitespace-nowrap text-[16px] font-semibold text-[#1e3a5f]">
+                    <p className="whitespace-nowrap text-[15px] font-bold text-[#16345c]">
                       Small business designation
                     </p>
-                    <p className="mt-0.5 whitespace-nowrap text-[13px] text-[#3b5a80]">
+                    <p className="mt-0.5 whitespace-nowrap text-[13px] font-medium text-[#2f4f78]">
                       Not required, but may provide advantage
                     </p>
                   </div>
@@ -290,7 +312,7 @@ function SideItem({
 
 function MetaChip({ children }: { children: ReactNode }) {
   return (
-    <span className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border border-[#e0e3e0] bg-white px-3 py-1.5 text-[14px] text-[#4b5563]">
+    <span className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border border-[#d0d5d1] bg-white px-3 py-1.5 text-[13px] font-medium text-[#374151]">
       {children}
     </span>
   );
@@ -299,13 +321,25 @@ function MetaChip({ children }: { children: ReactNode }) {
 function Panel({
   title,
   children,
+  emphasize = false,
 }: {
   title: string;
   children: ReactNode;
+  emphasize?: boolean;
 }) {
   return (
-    <div className="flex min-h-0 flex-col rounded-md border border-[#e5e7eb] bg-white p-4 shadow-[0_1px_2px_rgba(16,24,40,0.04)]">
-      <p className="mb-3 whitespace-nowrap text-[15px] font-semibold text-[#5b635e]">
+    <div
+      className={`flex min-h-0 flex-col rounded-md border bg-white p-3 shadow-[0_1px_2px_rgba(16,24,40,0.04)] ${
+        emphasize
+          ? "border-[#002E1C]/35 ring-1 ring-[#002E1C]/15"
+          : "border-[#d7ddd8]"
+      }`}
+    >
+      <p
+        className={`mb-2 whitespace-nowrap text-[13px] font-bold uppercase tracking-wide ${
+          emphasize ? "text-[#002E1C]" : "text-[#3f4742]"
+        }`}
+      >
         {title}
       </p>
       <div className="min-h-0 flex-1">{children}</div>
@@ -315,8 +349,8 @@ function Panel({
 
 function CheckLine({ children }: { children: ReactNode }) {
   return (
-    <li className="flex items-center gap-2.5 whitespace-nowrap text-[#374151]">
-      <span className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-[#e6f6ec] text-[#0d6b3a]">
+    <li className="flex items-center gap-2.5 whitespace-nowrap text-[#1f2937]">
+      <span className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-[#d8f3e3] text-[#065f32]">
         <Check className="h-3 w-3" strokeWidth={3} />
       </span>
       <span>{children}</span>
@@ -325,113 +359,75 @@ function CheckLine({ children }: { children: ReactNode }) {
 }
 
 function FitRing({ value }: { value: number }) {
-  const r = 48;
+  const r = 56;
   const c = 2 * Math.PI * r;
   const offset = c * (1 - value / 100);
   return (
-    <div className="relative h-[124px] w-[124px] shrink-0">
-      <svg viewBox="0 0 116 116" className="h-full w-full -rotate-90">
+    <div className="relative h-[148px] w-[148px] shrink-0">
+      <svg viewBox="0 0 132 132" className="h-full w-full -rotate-90">
         <circle
-          cx="58"
-          cy="58"
+          cx="66"
+          cy="66"
           r={r}
           fill="none"
-          stroke="#e8ebe9"
-          strokeWidth="9"
+          stroke="#dce3de"
+          strokeWidth="11"
         />
         <circle
-          cx="58"
-          cy="58"
+          cx="66"
+          cy="66"
           r={r}
           fill="none"
-          stroke="#22a45a"
-          strokeWidth="9"
+          stroke="#0d8a45"
+          strokeWidth="11"
           strokeLinecap="round"
           strokeDasharray={`${c} ${c}`}
           strokeDashoffset={offset}
         />
       </svg>
-      <span className="absolute inset-0 flex items-center justify-center text-[28px] font-semibold tabular-nums text-[#111827]">
-        {value}%
+      <span className="absolute inset-0 flex flex-col items-center justify-center">
+        <span className="text-[34px] font-bold leading-none tabular-nums text-[#0a0f0c]">
+          {value}%
+        </span>
+        <span className="mt-1 text-[11px] font-semibold uppercase tracking-wide text-[#3f4742]">
+          Fit score
+        </span>
       </span>
     </div>
-  );
-}
-
-function ProjectThumb({ variant }: { variant: "campus" | "utilities" }) {
-  if (variant === "campus") {
-    return (
-      <svg
-        viewBox="0 0 56 44"
-        className="h-11 w-14 shrink-0 rounded ring-1 ring-black/5"
-        aria-hidden
-      >
-        <defs>
-          <linearGradient id="sky1" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stopColor="#c5d8e8" />
-            <stop offset="100%" stopColor="#e8f0e4" />
-          </linearGradient>
-        </defs>
-        <rect width="56" height="44" fill="url(#sky1)" />
-        <rect x="5" y="16" width="20" height="22" fill="#5a7a68" />
-        <rect x="28" y="12" width="18" height="26" fill="#3d5c4c" />
-        <rect x="9" y="21" width="4" height="4" fill="#dce8e0" />
-        <rect x="15" y="21" width="4" height="4" fill="#dce8e0" />
-        <rect x="9" y="28" width="4" height="4" fill="#dce8e0" />
-        <rect x="15" y="28" width="4" height="4" fill="#dce8e0" />
-        <rect x="32" y="17" width="4" height="4" fill="#c5d8c8" />
-        <rect x="38" y="17" width="4" height="4" fill="#c5d8c8" />
-        <rect x="32" y="24" width="4" height="4" fill="#c5d8c8" />
-        <rect x="38" y="24" width="4" height="4" fill="#c5d8c8" />
-        <ellipse cx="12" cy="14" rx="6" ry="3.5" fill="#7aa87a" opacity="0.7" />
-      </svg>
-    );
-  }
-  return (
-    <svg
-      viewBox="0 0 56 44"
-      className="h-11 w-14 shrink-0 rounded ring-1 ring-black/5"
-      aria-hidden
-    >
-      <defs>
-        <linearGradient id="sky2" x1="0" y1="0" x2="1" y2="1">
-          <stop offset="0%" stopColor="#b8c8d4" />
-          <stop offset="100%" stopColor="#d4ddd0" />
-        </linearGradient>
-      </defs>
-      <rect width="56" height="44" fill="url(#sky2)" />
-      <path
-        d="M0 34 L10 26 L20 31 L30 21 L40 29 L56 18 L56 44 L0 44 Z"
-        fill="#6a8a78"
-      />
-      <rect x="8" y="10" width="5" height="24" fill="#4a6470" />
-      <rect x="22" y="14" width="4" height="20" fill="#5a7480" />
-      <rect x="38" y="8" width="6" height="26" fill="#3f5864" />
-      <circle cx="43" cy="12" r="2.5" fill="#e8c96a" opacity="0.85" />
-    </svg>
   );
 }
 
 function ProjectRow({
   title,
   meta,
-  variant,
+  photoSrc,
+  photoAlt,
 }: {
   title: string;
   meta: string;
-  variant: "campus" | "utilities";
+  photoSrc: string;
+  photoAlt: string;
 }) {
   return (
     <li className="flex items-center gap-3">
-      <ProjectThumb variant={variant} />
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img
+        src={photoSrc}
+        alt={photoAlt}
+        width={72}
+        height={52}
+        className="h-[52px] w-[72px] shrink-0 rounded object-cover ring-1 ring-black/10"
+        loading="eager"
+        decoding="async"
+      />
       <div className="min-w-0">
-        <p className="whitespace-nowrap text-[16px] font-semibold text-[#111827]">
+        <p className="whitespace-nowrap text-[15px] font-bold text-[#0a0f0c]">
           {title}
         </p>
-        <p className="mt-0.5 whitespace-nowrap text-[13px] text-[#6b7280]">
+        <p className="mt-0.5 whitespace-nowrap text-[12px] font-medium text-[#4b5563]">
           {meta}
         </p>
-        <span className="mt-1.5 inline-flex items-center gap-1 whitespace-nowrap rounded-full bg-[#e6f6ec] px-2 py-0.5 text-[12px] font-medium text-[#0d6b3a]">
+        <span className="mt-1 inline-flex items-center gap-1 whitespace-nowrap rounded-full bg-[#d8f3e3] px-2 py-0.5 text-[11px] font-semibold text-[#065f32]">
           <Check className="h-3 w-3" strokeWidth={3} />
           Relevant Experience
         </span>
@@ -441,31 +437,33 @@ function ProjectRow({
 }
 
 function PersonRow({
-  initials,
   name,
   meta,
-  tone,
+  photoSrc,
+  photoAlt,
 }: {
-  initials: string;
   name: string;
   meta: string;
-  tone: string;
+  photoSrc: string;
+  photoAlt: string;
 }) {
   return (
     <li className="flex items-center gap-3">
-      <span
-        className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-[12px] font-semibold text-white shadow-sm ring-2 ring-white"
-        style={{
-          background: `radial-gradient(circle at 35% 30%, ${tone}cc, ${tone})`,
-        }}
-      >
-        {initials}
-      </span>
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img
+        src={photoSrc}
+        alt={photoAlt}
+        width={48}
+        height={48}
+        className="h-12 w-12 shrink-0 rounded-full object-cover shadow-sm ring-2 ring-white"
+        loading="eager"
+        decoding="async"
+      />
       <div className="min-w-0">
-        <p className="whitespace-nowrap text-[16px] font-semibold text-[#111827]">
+        <p className="whitespace-nowrap text-[15px] font-bold text-[#0a0f0c]">
           {name}
         </p>
-        <p className="mt-0.5 whitespace-nowrap text-[13px] text-[#6b7280]">
+        <p className="mt-0.5 whitespace-nowrap text-[12px] font-medium text-[#4b5563]">
           {meta}
         </p>
       </div>
